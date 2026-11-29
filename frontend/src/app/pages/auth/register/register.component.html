@@ -1,3 +1,7 @@
+<div *ngIf="errorMessage" class="registration-toast alert alert-error" role="alert">
+  <span>{{ errorMessage }}</span>
+  <button type="button" aria-label="ปิดข้อความแจ้งเตือน" (click)="errorMessage = ''">×</button>
+</div>
 <div class="auth-shell" #authShell>
   <!-- ───────────── HERO PANEL ───────────── -->
   <aside class="hero-panel" aria-hidden="false">
@@ -206,13 +210,9 @@
           </div>
         </div>
 
-        <form [formGroup]="registerForm" (ngSubmit)="onSubmit()" class="auth-form" novalidate
+        <form [formGroup]="registerForm" (input)="clearFeedback()" (change)="clearFeedback()" (ngSubmit)="onSubmit()" class="auth-form" novalidate
               [class.is-erroring]="!!errorMessage">
 
-          <div *ngIf="errorMessage" class="alert alert-error" role="alert" aria-live="assertive">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
-            <span>{{ errorMessage }}</span>
-          </div>
 
           <!-- Sub-step 1: Personal -->
           <div class="section" *ngIf="formSubStep === 1" data-anim="field">
@@ -225,42 +225,42 @@
               <div class="field" [class.has-value]="!!registerForm.value.firstName">
                 <div class="field-control">
                   <input type="text" id="firstName" formControlName="firstName" placeholder=" "
-                         [class.is-error]="submitted && f['firstName'].invalid"/>
+                         [class.is-error]="f['firstName'].touched && f['firstName'].invalid"/>
                   <label for="firstName" class="field-label">ชื่อ</label>
                   <span class="field-underline" aria-hidden="true"></span>
                 </div>
-                <div *ngIf="submitted && f['firstName'].invalid" class="field-error">กรุณากรอกชื่อ</div>
+                <div *ngIf="f['firstName'].touched && f['firstName'].invalid" class="field-error">กรุณากรอกชื่อ</div>
               </div>
               <div class="field" [class.has-value]="!!registerForm.value.lastName">
                 <div class="field-control">
                   <input type="text" id="lastName" formControlName="lastName" placeholder=" "
-                         [class.is-error]="submitted && f['lastName'].invalid"/>
+                         [class.is-error]="f['lastName'].touched && f['lastName'].invalid"/>
                   <label for="lastName" class="field-label">นามสกุล</label>
                   <span class="field-underline" aria-hidden="true"></span>
                 </div>
-                <div *ngIf="submitted && f['lastName'].invalid" class="field-error">กรุณากรอกนามสกุล</div>
+                <div *ngIf="f['lastName'].touched && f['lastName'].invalid" class="field-error">กรุณากรอกนามสกุล</div>
               </div>
             </div>
 
             <div class="field" [class.has-value]="!!registerForm.value.nickname">
               <div class="field-control">
                 <input type="text" id="nickname" formControlName="nickname" placeholder=" "
-                       [class.is-error]="submitted && f['nickname'].invalid"/>
+                       [class.is-error]="f['nickname'].touched && f['nickname'].invalid"/>
                 <label for="nickname" class="field-label">ชื่อเล่น</label>
                 <span class="field-underline" aria-hidden="true"></span>
               </div>
-              <div *ngIf="submitted && f['nickname'].invalid" class="field-error">กรุณากรอกชื่อเล่น</div>
+              <div *ngIf="f['nickname'].touched && f['nickname'].invalid" class="field-error">กรุณากรอกชื่อเล่น</div>
             </div>
 
             <div class="grid-2">
               <div class="field" [class.has-value]="!!registerForm.value.age">
                 <div class="field-control">
                   <input type="number" id="age" formControlName="age" placeholder=" "
-                         [class.is-error]="submitted && f['age'].invalid"/>
+                         [class.is-error]="f['age'].touched && f['age'].invalid"/>
                   <label for="age" class="field-label">อายุ</label>
                   <span class="field-underline" aria-hidden="true"></span>
                 </div>
-                <div *ngIf="submitted && f['age'].invalid" class="field-error">
+                <div *ngIf="f['age'].touched && f['age'].invalid" class="field-error">
                   <span *ngIf="f['age'].hasError('required')">กรุณากรอกอายุ</span>
                   <span *ngIf="f['age'].hasError('min') || f['age'].hasError('max')">อายุ 1-120 ปี</span>
                 </div>
@@ -268,7 +268,7 @@
               <div class="field field-select" [class.has-value]="!!registerForm.value.gender">
                 <div class="field-control">
                   <select id="gender" formControlName="gender"
-                          [class.is-error]="submitted && f['gender'].invalid">
+                          [class.is-error]="f['gender'].touched && f['gender'].invalid">
                     <option value="" disabled></option>
                     <option value="male">ชาย</option>
                     <option value="female">หญิง</option>
@@ -278,7 +278,7 @@
                   <span class="field-underline" aria-hidden="true"></span>
                   <svg class="field-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
                 </div>
-                <div *ngIf="submitted && f['gender'].invalid" class="field-error">กรุณาเลือกเพศ</div>
+                <div *ngIf="f['gender'].touched && f['gender'].invalid" class="field-error">กรุณาเลือกเพศ</div>
               </div>
             </div>
 
@@ -301,11 +301,12 @@
             <div class="field" [class.has-value]="!!registerForm.value.email">
               <div class="field-control">
                 <input type="email" id="email" formControlName="email" placeholder=" "
-                       [class.is-error]="submitted && f['email'].invalid" autocomplete="email"/>
+                       [class.is-error]="f['email'].touched && f['email'].invalid" autocomplete="email"/>
                 <label for="email" class="field-label">อีเมล</label>
                 <span class="field-underline" aria-hidden="true"></span>
               </div>
-              <div *ngIf="submitted && f['email'].invalid" class="field-error">
+              <div *ngIf="f['email'].touched && f['email'].invalid" class="field-error">
+                  <span *ngIf="f['email'].getError('server') as message">{{ message }}</span>
                 <span *ngIf="f['email'].hasError('required')">กรุณากรอกอีเมล</span>
                 <span *ngIf="f['email'].hasError('email')">รูปแบบอีเมลไม่ถูกต้อง</span>
               </div>
@@ -316,23 +317,24 @@
                 <div class="field-control">
                   <input type="tel" id="phone" formControlName="phone" placeholder=" "
                          inputmode="tel" autocomplete="tel"
-                         [class.is-error]="submitted && f['phone'].invalid"/>
+                         [class.is-error]="f['phone'].touched && f['phone'].invalid"/>
                   <label for="phone" class="field-label">{{ selectedRole === 'student' ? 'เบอร์โทรนักเรียน' : 'เบอร์โทรครู' }}</label>
                   <span class="field-underline" aria-hidden="true"></span>
                 </div>
-                <div *ngIf="submitted && f['phone'].invalid" class="field-error">
+                <div *ngIf="f['phone'].touched && f['phone'].invalid" class="field-error">
+                  <span *ngIf="f['phone'].getError('server') as message">{{ message }}</span>
                   <span *ngIf="f['phone'].hasError('required')">กรุณากรอกเบอร์โทร</span>
-                  <span *ngIf="f['phone'].hasError('pattern')">เบอร์โทร 9-10 หลัก</span>
+                  <span *ngIf="f['phone'].hasError('pattern')">กรอกเบอร์โทร 9–10 หลัก ขึ้นต้นด้วย 0</span>
                 </div>
               </div>
               <div class="field" [class.has-value]="!!registerForm.value.lineId">
                 <div class="field-control">
                   <input type="text" id="lineId" formControlName="lineId" placeholder=" "
-                         [class.is-error]="submitted && f['lineId'].invalid"/>
+                         [class.is-error]="f['lineId'].touched && f['lineId'].invalid"/>
                   <label for="lineId" class="field-label">ไอดี LINE</label>
                   <span class="field-underline" aria-hidden="true"></span>
                 </div>
-                <div *ngIf="submitted && f['lineId'].invalid" class="field-error">กรุณากรอก LINE ID</div>
+                <div *ngIf="f['lineId'].touched && f['lineId'].invalid" class="field-error">กรุณากรอก LINE ID</div>
               </div>
             </div>
 
@@ -340,11 +342,12 @@
               <div class="field-control">
                 <input type="text" id="nationalId" formControlName="nationalId" placeholder=" "
                        maxlength="13" inputmode="numeric"
-                       [class.is-error]="submitted && f['nationalId'].invalid"/>
+                       [class.is-error]="f['nationalId'].touched && f['nationalId'].invalid"/>
                 <label for="nationalId" class="field-label">เลขบัตรประชาชน (13 หลัก)</label>
                 <span class="field-underline" aria-hidden="true"></span>
               </div>
-              <div *ngIf="submitted && f['nationalId'].invalid" class="field-error">
+              <div *ngIf="f['nationalId'].touched && f['nationalId'].invalid" class="field-error">
+                  <span *ngIf="f['nationalId'].getError('server') as message">{{ message }}</span>
                 <span *ngIf="f['nationalId'].hasError('required')">กรุณากรอกเลขบัตรประชาชน</span>
                 <span *ngIf="f['nationalId'].hasError('pattern')">ต้องเป็นตัวเลข 13 หลัก</span>
               </div>
@@ -373,7 +376,7 @@
             <div class="field field-select" [class.has-value]="!!registerForm.value.academicYear">
               <div class="field-control">
                 <select id="academicYear" formControlName="academicYear"
-                        [class.is-error]="submitted && f['academicYear'].invalid">
+                        [class.is-error]="f['academicYear'].touched && f['academicYear'].invalid">
                   <option value="" disabled></option>
                   <optgroup *ngFor="let g of academicYearGroups" [label]="g.group">
                     <option *ngFor="let opt of g.items" [value]="opt">{{ opt }}</option>
@@ -383,7 +386,7 @@
                 <span class="field-underline" aria-hidden="true"></span>
                 <svg class="field-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
               </div>
-              <div *ngIf="submitted && f['academicYear'].invalid" class="field-error">กรุณาเลือกระดับชั้น</div>
+              <div *ngIf="f['academicYear'].touched && f['academicYear'].invalid" class="field-error">กรุณาเลือกระดับชั้น</div>
             </div>
 
             <!-- ── ข้อมูลผู้ปกครอง ── -->
@@ -396,16 +399,16 @@
               <div class="field" [class.has-value]="!!registerForm.value.guardianName">
                 <div class="field-control">
                   <input type="text" id="guardianName" formControlName="guardianName" placeholder=" "
-                         [class.is-error]="submitted && f['guardianName'].invalid"/>
+                         [class.is-error]="f['guardianName'].touched && f['guardianName'].invalid"/>
                   <label for="guardianName" class="field-label">ชื่อ-สกุลผู้ปกครอง</label>
                   <span class="field-underline" aria-hidden="true"></span>
                 </div>
-                <div *ngIf="submitted && f['guardianName'].invalid" class="field-error">กรุณากรอกชื่อ-สกุลผู้ปกครอง</div>
+                <div *ngIf="f['guardianName'].touched && f['guardianName'].invalid" class="field-error">กรุณากรอกชื่อ-สกุลผู้ปกครอง</div>
               </div>
               <div class="field field-select" [class.has-value]="!!registerForm.value.guardianRelation">
                 <div class="field-control">
                   <select id="guardianRelation" formControlName="guardianRelation"
-                          [class.is-error]="submitted && f['guardianRelation'].invalid">
+                          [class.is-error]="f['guardianRelation'].touched && f['guardianRelation'].invalid">
                     <option value="" disabled></option>
                     <option *ngFor="let opt of guardianRelationOptions" [value]="opt">{{ opt === 'อื่นๆ' ? 'อื่นๆ (ระบุ)' : opt }}</option>
                   </select>
@@ -413,30 +416,31 @@
                   <span class="field-underline" aria-hidden="true"></span>
                   <svg class="field-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
                 </div>
-                <div *ngIf="submitted && f['guardianRelation'].invalid" class="field-error">กรุณาเลือกความเกี่ยวข้อง</div>
+                <div *ngIf="f['guardianRelation'].touched && f['guardianRelation'].invalid" class="field-error">กรุณาเลือกความเกี่ยวข้อง</div>
               </div>
               <div class="field" *ngIf="registerForm.value.guardianRelation === 'อื่นๆ'" [class.has-value]="!!registerForm.value.guardianRelationOther">
                 <div class="field-control">
                   <input type="text" id="guardianRelationOther" formControlName="guardianRelationOther" placeholder=" "
-                         [class.is-error]="submitted && registerForm.hasError('guardianOtherRequired')"/>
+                         [class.is-error]="f['guardianRelationOther'].touched && registerForm.hasError('guardianOtherRequired')"/>
                   <label for="guardianRelationOther" class="field-label">ระบุความเกี่ยวข้อง</label>
                   <span class="field-underline" aria-hidden="true"></span>
                 </div>
-                <div *ngIf="submitted && registerForm.hasError('guardianOtherRequired')" class="field-error">กรุณาระบุความเกี่ยวข้อง</div>
+                <div *ngIf="f['guardianRelationOther'].touched && registerForm.hasError('guardianOtherRequired')" class="field-error">กรุณาระบุความเกี่ยวข้อง</div>
               </div>
               <div class="field" [class.has-value]="!!registerForm.value.parentContact">
                 <div class="field-control">
-                  <input type="text" id="parentContact" formControlName="parentContact" placeholder=" "
+                  <input type="text" id="parentContact" [attr.aria-invalid]="(f['parentContact'].touched && f['parentContact'].invalid) || registerForm.hasError('parentPhoneSame')" [attr.aria-describedby]="registerForm.hasError('parentPhoneSame') ? 'parentPhoneSame' : null" formControlName="parentContact" placeholder=" "
                          maxlength="10" inputmode="numeric"
-                         [class.is-error]="submitted && (f['parentContact'].invalid || registerForm.hasError('parentPhoneSame'))"/>
+                         [class.is-error]="(f['parentContact'].touched && f['parentContact'].invalid) || registerForm.hasError('parentPhoneSame')"/>
                   <label for="parentContact" class="field-label">เบอร์ติดต่อผู้ปกครอง</label>
                   <span class="field-underline" aria-hidden="true"></span>
                 </div>
-                <div *ngIf="submitted && f['parentContact'].invalid" class="field-error">
+                <div *ngIf="f['parentContact'].touched && f['parentContact'].invalid" class="field-error">
+                  <span *ngIf="f['parentContact'].getError('server') as message">{{ message }}</span>
                   <span *ngIf="f['parentContact'].hasError('required')">กรุณากรอกเบอร์ติดต่อผู้ปกครอง</span>
                   <span *ngIf="f['parentContact'].hasError('pattern')">เบอร์ต้องเป็นตัวเลข 9-10 หลัก</span>
                 </div>
-                <div *ngIf="submitted && !f['parentContact'].invalid && registerForm.hasError('parentPhoneSame')" class="field-error">เบอร์ผู้ปกครองต้องไม่ซ้ำกับเบอร์นักเรียน</div>
+                <div *ngIf="f['parentContact'].valid && registerForm.hasError('parentPhoneSame')" class="field-error" id="parentPhoneSame">เบอร์ผู้ปกครองตรงกับเบอร์นักเรียน กรุณากรอกเบอร์ติดต่อผู้ปกครองอีกเบอร์ หรือย้อนกลับไปแก้เบอร์นักเรียน</div>
               </div>
             </div>
 
@@ -449,11 +453,11 @@
             <div class="field" [class.has-value]="!!registerForm.value.addressDetail">
               <div class="field-control">
                 <input type="text" id="addressDetail" formControlName="addressDetail" placeholder=" "
-                       [class.is-error]="submitted && f['addressDetail'].invalid"/>
+                       [class.is-error]="f['addressDetail'].touched && f['addressDetail'].invalid"/>
                 <label for="addressDetail" class="field-label">บ้านเลขที่ / อาคาร / หมู่บ้าน</label>
                 <span class="field-underline" aria-hidden="true"></span>
               </div>
-              <div *ngIf="submitted && f['addressDetail'].invalid" class="field-error">กรุณากรอกบ้านเลขที่</div>
+              <div *ngIf="f['addressDetail'].touched && f['addressDetail'].invalid" class="field-error">กรุณากรอกบ้านเลขที่</div>
             </div>
 
             <div class="grid-2">
@@ -485,20 +489,20 @@
               <div class="field" [class.has-value]="!!registerForm.value.subdistrict">
                 <div class="field-control">
                   <input type="text" id="subdistrict" formControlName="subdistrict" placeholder=" "
-                         [class.is-error]="submitted && f['subdistrict'].invalid"/>
+                         [class.is-error]="f['subdistrict'].touched && f['subdistrict'].invalid"/>
                   <label for="subdistrict" class="field-label">ตำบล / แขวง</label>
                   <span class="field-underline" aria-hidden="true"></span>
                 </div>
-                <div *ngIf="submitted && f['subdistrict'].invalid" class="field-error">กรุณากรอกตำบล/แขวง</div>
+                <div *ngIf="f['subdistrict'].touched && f['subdistrict'].invalid" class="field-error">กรุณากรอกตำบล/แขวง</div>
               </div>
               <div class="field" [class.has-value]="!!registerForm.value.district">
                 <div class="field-control">
                   <input type="text" id="district" formControlName="district" placeholder=" "
-                         [class.is-error]="submitted && f['district'].invalid"/>
+                         [class.is-error]="f['district'].touched && f['district'].invalid"/>
                   <label for="district" class="field-label">อำเภอ / เขต</label>
                   <span class="field-underline" aria-hidden="true"></span>
                 </div>
-                <div *ngIf="submitted && f['district'].invalid" class="field-error">กรุณากรอกอำเภอ/เขต</div>
+                <div *ngIf="f['district'].touched && f['district'].invalid" class="field-error">กรุณากรอกอำเภอ/เขต</div>
               </div>
             </div>
 
@@ -506,21 +510,21 @@
               <div class="field" [class.has-value]="!!registerForm.value.province">
                 <div class="field-control">
                   <input type="text" id="province" formControlName="province" placeholder=" "
-                         [class.is-error]="submitted && f['province'].invalid"/>
+                         [class.is-error]="f['province'].touched && f['province'].invalid"/>
                   <label for="province" class="field-label">จังหวัด</label>
                   <span class="field-underline" aria-hidden="true"></span>
                 </div>
-                <div *ngIf="submitted && f['province'].invalid" class="field-error">กรุณากรอกจังหวัด</div>
+                <div *ngIf="f['province'].touched && f['province'].invalid" class="field-error">กรุณากรอกจังหวัด</div>
               </div>
               <div class="field" [class.has-value]="!!registerForm.value.postalCode">
                 <div class="field-control">
                   <input type="text" id="postalCode" formControlName="postalCode" placeholder=" "
                          maxlength="5" inputmode="numeric"
-                         [class.is-error]="submitted && f['postalCode'].invalid"/>
+                         [class.is-error]="f['postalCode'].touched && f['postalCode'].invalid"/>
                   <label for="postalCode" class="field-label">รหัสไปรษณีย์</label>
                   <span class="field-underline" aria-hidden="true"></span>
                 </div>
-                <div *ngIf="submitted && f['postalCode'].invalid" class="field-error">
+                <div *ngIf="f['postalCode'].touched && f['postalCode'].invalid" class="field-error">
                   <span *ngIf="f['postalCode'].hasError('required')">กรุณากรอกรหัสไปรษณีย์</span>
                   <span *ngIf="f['postalCode'].hasError('pattern')">รหัสไปรษณีย์ 5 หลัก</span>
                 </div>
@@ -550,17 +554,17 @@
             <div class="field" [class.has-value]="!!registerForm.value.university">
               <div class="field-control">
                 <input type="text" id="university" formControlName="university" placeholder=" "
-                       [class.is-error]="submitted && f['university'].invalid"/>
+                       [class.is-error]="f['university'].touched && f['university'].invalid"/>
                 <label for="university" class="field-label">มหาวิทยาลัย (จบการศึกษา)</label>
                 <span class="field-underline" aria-hidden="true"></span>
               </div>
-              <div *ngIf="submitted && f['university'].invalid" class="field-error">กรุณากรอกมหาวิทยาลัย</div>
+              <div *ngIf="f['university'].touched && f['university'].invalid" class="field-error">กรุณากรอกมหาวิทยาลัย</div>
             </div>
 
             <div class="field field-select" [class.has-value]="!!registerForm.value.paymentChannel">
               <div class="field-control">
                 <select id="paymentChannel" formControlName="paymentChannel"
-                        [class.is-error]="submitted && f['paymentChannel'].invalid">
+                        [class.is-error]="f['paymentChannel'].touched && f['paymentChannel'].invalid">
                   <option value="" disabled></option>
                   <optgroup *ngFor="let g of paymentGroups" [label]="g.group">
                     <option *ngFor="let opt of g.items" [value]="opt.value">{{ opt.label }}</option>
@@ -570,7 +574,7 @@
                 <span class="field-underline" aria-hidden="true"></span>
                 <svg class="field-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
               </div>
-              <div *ngIf="submitted && f['paymentChannel'].invalid" class="field-error">กรุณาเลือกช่องทางรับเงิน</div>
+              <div *ngIf="f['paymentChannel'].touched && f['paymentChannel'].invalid" class="field-error">กรุณาเลือกช่องทางรับเงิน</div>
             </div>
 
             <!-- Bank info — receipt-style panel -->
@@ -590,11 +594,12 @@
                   <div class="field-control">
                     <input type="text" id="bankAccountNumber" formControlName="bankAccountNumber" placeholder=" "
                            maxlength="15" inputmode="numeric"
-                           [class.is-error]="submitted && f['bankAccountNumber']?.invalid"/>
+                           [class.is-error]="f['bankAccountNumber'].touched && f['bankAccountNumber']?.invalid"/>
                     <label for="bankAccountNumber" class="field-label">เลขบัญชี (10-15 หลัก)</label>
                     <span class="field-underline" aria-hidden="true"></span>
                   </div>
-                  <div *ngIf="submitted && f['bankAccountNumber']?.invalid" class="field-error">
+                  <div *ngIf="f['bankAccountNumber'].touched && f['bankAccountNumber']?.invalid" class="field-error">
+                  <span *ngIf="f['bankAccountNumber'].getError('server') as message">{{ message }}</span>
                     <span *ngIf="f['bankAccountNumber']?.hasError('required')">กรุณากรอกเลขบัญชี</span>
                     <span *ngIf="f['bankAccountNumber']?.hasError('pattern')">เลขบัญชี 10-15 หลัก</span>
                   </div>
@@ -634,7 +639,7 @@
               <div class="field has-trailing" [class.has-value]="!!registerForm.value.password">
                 <div class="field-control">
                   <input [type]="showPassword ? 'text' : 'password'" id="password" formControlName="password" placeholder=" "
-                         [class.is-error]="submitted && f['password'].invalid"/>
+                         [class.is-error]="f['password'].touched && f['password'].invalid"/>
                   <label for="password" class="field-label">รหัสผ่าน (อย่างน้อย 6 ตัว)</label>
                   <button type="button" class="field-trailing" (click)="showPassword = !showPassword" tabindex="-1"
                           [attr.aria-label]="showPassword ? 'ซ่อนรหัสผ่าน' : 'แสดงรหัสผ่าน'">
@@ -643,7 +648,7 @@
                   </button>
                   <span class="field-underline" aria-hidden="true"></span>
                 </div>
-                <div *ngIf="submitted && f['password'].invalid" class="field-error">
+                <div *ngIf="f['password'].touched && f['password'].invalid" class="field-error">
                   <span *ngIf="f['password'].hasError('required')">กรุณากรอกรหัสผ่าน</span>
                   <span *ngIf="f['password'].hasError('minlength')">อย่างน้อย 6 ตัวอักษร</span>
                 </div>
@@ -651,11 +656,11 @@
               <div class="field" [class.has-value]="!!registerForm.value.confirmPassword">
                 <div class="field-control">
                   <input type="password" id="confirmPassword" formControlName="confirmPassword" placeholder=" "
-                         [class.is-error]="submitted && (f['confirmPassword'].invalid || registerForm.hasError('passwordMismatch'))"/>
+                         [class.is-error]="f['confirmPassword'].touched && (f['confirmPassword'].invalid || registerForm.hasError('passwordMismatch'))"/>
                   <label for="confirmPassword" class="field-label">ยืนยันรหัสผ่าน</label>
                   <span class="field-underline" aria-hidden="true"></span>
                 </div>
-                <div *ngIf="submitted && (f['confirmPassword'].invalid || registerForm.hasError('passwordMismatch'))" class="field-error">
+                <div *ngIf="f['confirmPassword'].touched && (f['confirmPassword'].invalid || registerForm.hasError('passwordMismatch'))" class="field-error">
                   <span *ngIf="f['confirmPassword'].hasError('required')">กรุณายืนยันรหัสผ่าน</span>
                   <span *ngIf="registerForm.hasError('passwordMismatch')">รหัสผ่านไม่ตรงกัน</span>
                 </div>
@@ -702,10 +707,6 @@
           <p class="form-sub">สแกน QR แล้วกรอกรหัส 6 หลักภายใน 10 นาที ระบบจะสร้างบัญชีเมื่อยืนยันสำเร็จ</p>
         </header>
 
-        <div *ngIf="errorMessage" class="alert alert-error" role="alert" aria-live="assertive">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
-          <span>{{ errorMessage }}</span>
-        </div>
 
         <div *ngIf="totpQrCode" class="qr-block">
           <div class="qr-frame">
@@ -718,7 +719,7 @@
           </ol>
         </div>
 
-        <form [formGroup]="totpForm" (ngSubmit)="verifyTotp()" class="auth-form">
+        <form [formGroup]="totpForm" (input)="clearFeedback()" (ngSubmit)="verifyTotp()" class="auth-form">
           <div class="otp-input-row">
             <input
               type="text"

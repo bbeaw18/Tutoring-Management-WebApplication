@@ -1,4 +1,4 @@
-import { Component, OnInit, OnDestroy, AfterViewInit, ElementRef, NgZone } from '@angular/core';
+import { Component, OnInit, OnDestroy, AfterViewInit, ChangeDetectorRef, ElementRef, NgZone } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ReactiveFormsModule, FormBuilder, FormGroup, Validators, AbstractControl, ValidationErrors } from '@angular/forms';
 import { Router, RouterModule } from '@angular/router';
@@ -20,7 +20,6 @@ export class RegisterComponent implements OnInit, OnDestroy, AfterViewInit {
   selectedRole: 'student' | 'teacher' | null = null;
   registerForm!: FormGroup;
   loading = false;
-  submitted = false;
   errorMessage = '';
   totpQrCode = '';
   private pendingRegistration?: IRegisterRequest;
@@ -70,7 +69,7 @@ export class RegisterComponent implements OnInit, OnDestroy, AfterViewInit {
     if (step === 3) {
       return this.selectedRole === 'teacher'
         ? ['university', 'paymentChannel', 'bankAccountNumber']
-        : ['academicYear', 'guardianName', 'guardianRelation', 'parentContact', 'addressDetail',
+        : ['academicYear', 'guardianName', 'guardianRelation', 'guardianRelationOther', 'parentContact', 'addressDetail',
            'subdistrict', 'district', 'province', 'postalCode'];
     }
     if (step === 4) return ['password', 'confirmPassword'];
@@ -98,11 +97,24 @@ export class RegisterComponent implements OnInit, OnDestroy, AfterViewInit {
     const fields = this.subStepFields(this.formSubStep);
     fields.forEach(f => this.registerForm.get(f)?.markAsTouched());
     if (!this.isSubStepValid(this.formSubStep)) {
-      this.errorMessage = 'กรุณากรอกข้อมูลในขั้นตอนนี้ให้ครบถ้วนก่อนดำเนินการต่อ';
+      this.showStepError();
       return;
     }
     this.errorMessage = '';
     if (this.formSubStep < this.totalFormSubSteps) this.formSubStep++;
+  }
+
+  clearFeedback(): void {
+    this.errorMessage = '';
+  }
+
+  private showStepError(): void {
+    // Read the same visible error the applicant will find beside the focused input.
+    this.changes.detectChanges();
+    const root = this.host.nativeElement;
+    const error = root.querySelector<HTMLElement>('#parentPhoneSame') || root.querySelector<HTMLElement>('.section .field-error');
+    this.errorMessage = error?.textContent?.trim() || 'กรุณาตรวจสอบข้อมูลที่กรอก';
+    error?.closest('.field')?.querySelector<HTMLElement>('input, select')?.focus();
   }
 
   goPrevSubStep(): void {
@@ -120,6 +132,7 @@ export class RegisterComponent implements OnInit, OnDestroy, AfterViewInit {
     private authService: AuthService,
     private router: Router,
     private host: ElementRef<HTMLElement>,
+    private changes: ChangeDetectorRef,
     private zone: NgZone
   ) {}
 
@@ -228,16 +241,17 @@ export class RegisterComponent implements OnInit, OnDestroy, AfterViewInit {
   }
 
   initializeForm(): void {
+    const requiredText = (control: AbstractControl) => String(control.value ?? '').trim() ? null : { required: true };
     const commonValidators = {
-      firstName: ['', Validators.required],
-      lastName: ['', Validators.required],
-      nickname: ['', Validators.required],
+      firstName: ['', requiredText],
+      lastName: ['', requiredText],
+      nickname: ['', requiredText],
       email: ['', [Validators.required, Validators.email]],
-      phone: ['', [Validators.required, Validators.pattern(/^[0-9]{9,10}$/)]],
+      phone: ['', [Validators.required, Validators.pattern(/^0[0-9]{8,9}$/)]],
       password: ['', [Validators.required, Validators.minLength(6)]],
       confirmPassword: ['', Validators.required],
       enableTotp: [false],
-      lineId: ['', Validators.required],
+      lineId: ['', requiredText],
       age: ['', [Validators.required, Validators.min(1), Validators.max(120)]],
       gender: ['', Validators.required],
       nationalId: ['', [Validators.required, Validators.pattern(/^\d{13}$/)]]
@@ -248,17 +262,17 @@ export class RegisterComponent implements OnInit, OnDestroy, AfterViewInit {
         ...commonValidators,
         academicYear: ['', Validators.required],
         // ── ข้อมูลผู้ปกครอง + ที่อยู่ (บังคับ) ──
-        guardianName: ['', Validators.required],
+        guardianName: ['', requiredText],
         guardianRelation: ['', Validators.required],
         guardianRelationOther: [''],   // บังคับเมื่อเลือก 'อื่นๆ' (ผ่าน form-level validator)
         parentContact: ['', [Validators.required, Validators.pattern(/^[0-9]{9,10}$/)]],
-        addressDetail: ['', Validators.required],
+        addressDetail: ['', requiredText],
         moo: [''],
         soi: [''],
         road: [''],
-        subdistrict: ['', Validators.required],
-        district: ['', Validators.required],
-        province: ['', Validators.required],
+        subdistrict: ['', requiredText],
+        district: ['', requiredText],
+        province: ['', requiredText],
         postalCode: ['', [Validators.required, Validators.pattern(/^\d{5}$/)]]
       }, {
         validators: [this.passwordMatchValidator, this.parentPhoneValidator, this.guardianRelationOtherValidator]
@@ -267,7 +281,7 @@ export class RegisterComponent implements OnInit, OnDestroy, AfterViewInit {
       this.registerForm = this.formBuilder.group({
         ...commonValidators,
         paymentChannel: ['', Validators.required],
-        university: ['', Validators.required],
+        university: ['', requiredText],
         bankAccountNumber: ['', [Validators.required, Validators.pattern(/^\d{10,15}$/)]]
       }, {
         validators: this.passwordMatchValidator
@@ -286,7 +300,7 @@ export class RegisterComponent implements OnInit, OnDestroy, AfterViewInit {
   parentPhoneValidator(control: AbstractControl): ValidationErrors | null {
     const phone  = (control.get('phone')?.value || '').trim();
     const parent = (control.get('parentContact')?.value || '').trim();
-    if (!phone || !parent) return null;
+    if (!/^0[0-9]{8,9}$/.test(phone) || !parent) return null;
     return phone === parent ? { parentPhoneSame: true } : null;
   }
 
@@ -309,7 +323,6 @@ export class RegisterComponent implements OnInit, OnDestroy, AfterViewInit {
   goBackToRole(): void {
     this.currentStep = 'role';
     this.selectedRole = null;
-    this.submitted = false;
     this.errorMessage = '';
   }
 
@@ -323,49 +336,16 @@ export class RegisterComponent implements OnInit, OnDestroy, AfterViewInit {
   }
 
   onSubmit(): void {
-    this.submitted = true;
-    this.errorMessage = '';
-
+    if (this.loading) return;
+    if (this.formSubStep < this.totalFormSubSteps) {
+      this.goNextSubStep();
+      return;
+    }
+    this.clearFeedback();
     if (this.registerForm.invalid) {
-      // รวบรวม field ที่ยังไม่กรอก เพื่อแสดงให้ชัดเจน
-      const missing: string[] = [];
-      const ctrl = this.registerForm.controls;
-      if (ctrl['firstName']?.invalid)      missing.push('ชื่อ');
-      if (ctrl['lastName']?.invalid)       missing.push('นามสกุล');
-      if (ctrl['nickname']?.invalid)       missing.push('ชื่อเล่น');
-      if (ctrl['email']?.invalid)          missing.push('อีเมล');
-      if (ctrl['phone']?.invalid)          missing.push('เบอร์โทร');
-      if (ctrl['lineId']?.invalid)         missing.push('Line ID');
-      if (ctrl['age']?.invalid)            missing.push('อายุ');
-      if (ctrl['gender']?.invalid)         missing.push('เพศ');
-      if (ctrl['nationalId']?.invalid)     missing.push('เลขบัตรประชาชน (13 หลัก)');
-      if (ctrl['password']?.invalid)       missing.push('รหัสผ่าน');
-      if (ctrl['confirmPassword']?.invalid) missing.push('ยืนยันรหัสผ่าน');
-      if (this.registerForm.hasError('passwordMismatch')) missing.push('รหัสผ่านไม่ตรงกัน');
-      // Role-specific
-      if (this.selectedRole === 'student' && ctrl['academicYear']?.invalid) missing.push('ชั้นปี/ระดับชั้น');
-      if (this.selectedRole === 'student' && ctrl['guardianName']?.invalid)     missing.push('ชื่อ-สกุลผู้ปกครอง');
-      if (this.selectedRole === 'student' && ctrl['guardianRelation']?.invalid) missing.push('ความเกี่ยวข้องของผู้ปกครอง');
-      if (this.selectedRole === 'student' && this.registerForm.hasError('guardianOtherRequired')) missing.push('ระบุความเกี่ยวข้อง (อื่นๆ)');
-      if (this.selectedRole === 'student' && ctrl['parentContact']?.hasError('pattern'))  missing.push('เบอร์ผู้ปกครองต้องเป็นตัวเลข 9-10 หลัก');
-      else if (this.selectedRole === 'student' && ctrl['parentContact']?.invalid)    missing.push('เบอร์ติดต่อผู้ปกครอง');
-      if (this.selectedRole === 'student' && this.registerForm.hasError('parentPhoneSame')) missing.push('เบอร์ผู้ปกครองต้องไม่ซ้ำกับเบอร์นักเรียน');
-      if (this.selectedRole === 'student' && ctrl['addressDetail']?.invalid) missing.push('บ้านเลขที่');
-      if (this.selectedRole === 'student' && ctrl['subdistrict']?.invalid)   missing.push('ตำบล/แขวง');
-      if (this.selectedRole === 'student' && ctrl['district']?.invalid)      missing.push('อำเภอ/เขต');
-      if (this.selectedRole === 'student' && ctrl['province']?.invalid)      missing.push('จังหวัด');
-      if (this.selectedRole === 'student' && ctrl['postalCode']?.invalid)    missing.push('รหัสไปรษณีย์ (5 หลัก)');
-      if (this.selectedRole === 'teacher' && ctrl['university']?.invalid)    missing.push('มหาวิทยาลัย');
-      if (this.selectedRole === 'teacher' && ctrl['paymentChannel']?.invalid) missing.push('ช่องทางรับเงิน');
-      if (this.selectedRole === 'teacher' && ctrl['bankAccountNumber']?.invalid) missing.push('เลขบัญชีธนาคาร (10-15 หลัก)');
-
-      if (missing.length > 0) {
-        this.errorMessage = `กรุณากรอกข้อมูลให้ครบถ้วน: ${missing.join(', ')}`;
-      } else {
-        this.errorMessage = 'กรุณาตรวจสอบข้อมูลให้ถูกต้องก่อนดำเนินการต่อ';
-      }
-      // Scroll to top of form to show error
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      this.registerForm.markAllAsTouched();
+      this.formSubStep = [1, 2, 3, 4].find(step => !this.isSubStepValid(step)) || this.formSubStep;
+      this.showStepError();
       return;
     }
 
@@ -398,13 +378,27 @@ export class RegisterComponent implements OnInit, OnDestroy, AfterViewInit {
       },
       error: (error: any) => {
         this.loading = false;
-        // แปลงข้อความ error จาก backend ให้เป็นภาษาไทยเมื่อเป็นไปได้
-        const raw: string = error.error?.message || '';
-        const thaiMessage = this.translateBackendError(raw);
-        this.errorMessage = thaiMessage;
-        window.scrollTo({ top: 0, behavior: 'smooth' });
+        this.showRegistrationError(error);
       }
     });
+  }
+
+  private showRegistrationError(error: { status: number; error?: { message?: string; data?: { field?: string } } }): void {
+    const message = error.error?.message || '';
+    const field = error.error?.data?.field;
+    const step = field && [1, 2, 3, 4].find(index => this.subStepFields(index).includes(field));
+    if (field && step && this.registerForm.contains(field)) {
+      this.goBackToForm();
+      this.formSubStep = step;
+      this.changes.detectChanges();
+      const control = this.registerForm.get(field)!;
+      control.setErrors({ ...control.errors, server: this.translateBackendError(message) });
+      control.markAsTouched();
+      this.host.nativeElement.querySelector<HTMLElement>(`[formControlName="${field}"]`)?.focus();
+    }
+    this.errorMessage = error.status === 0 ? 'เชื่อมต่อระบบไม่ได้ กรุณาตรวจอินเทอร์เน็ตแล้วลองอีกครั้ง'
+      : error.status === 429 ? 'มีการส่งคำขอหลายครั้ง กรุณารอสักครู่แล้วลองอีกครั้ง'
+      : this.translateBackendError(message);
   }
 
   private translateBackendError(msg: string): string {
@@ -453,6 +447,8 @@ export class RegisterComponent implements OnInit, OnDestroy, AfterViewInit {
     this.errorMessage = '';
 
     if (this.totpForm.invalid) {
+      this.errorMessage = 'กรุณากรอกรหัส 6 หลักจาก Google Authenticator';
+      this.host.nativeElement.querySelector<HTMLElement>('#otp')?.focus();
       return;
     }
 
@@ -470,7 +466,7 @@ export class RegisterComponent implements OnInit, OnDestroy, AfterViewInit {
       },
       error: (error: any) => {
         this.loading = false;
-        this.errorMessage = error.error?.message || 'รหัส OTP ไม่ถูกต้อง โปรดลองอีกครั้ง';
+        this.showRegistrationError(error);
       }
     });
   }

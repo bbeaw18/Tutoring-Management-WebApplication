@@ -823,3 +823,24 @@
   height: 18px;
   accent-color: var(--brand-navy, #1e3f80);
 }
+
+.registration-toast {
+  position: fixed;
+  z-index: 1000;
+  right: max(1rem, env(safe-area-inset-right));
+  top: max(1rem, env(safe-area-inset-top));
+  max-width: min(26rem, calc(100vw - 2rem));
+  box-sizing: border-box;
+  align-items: center;
+  box-shadow: 0 4px 16px #0002;
+}
+.registration-toast button {
+  align-self: flex-start;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  min-width: 32px;
+  min-height: 32px;
+  cursor: pointer;
+  font-size: 1.3rem;
+}

@@ -76,16 +76,16 @@ router.post('/register', async (req, res) => {
 
     // Validate nationalId (ทั้งครูและนักเรียนต้องกรอก)
     if (!nationalId) {
-      return sendResponse(res, 400, false, null, 'กรุณากรอกเลขบัตรประชาชน');
+      return sendResponse(res, 400, false, { field: 'nationalId' }, 'กรุณากรอกเลขบัตรประชาชน');
     }
     if (!/^\d{13}$/.test(nationalId)) {
-      return sendResponse(res, 400, false, null, 'เลขบัตรประชาชนต้องเป็นตัวเลข 13 หลัก');
+      return sendResponse(res, 400, false, { field: 'nationalId' }, 'เลขบัตรประชาชนต้องเป็นตัวเลข 13 หลัก');
     }
 
     // ตรวจสอบ nationalId ซ้ำ
     const existingNationalId = await User.findOne({ nationalId });
     if (existingNationalId) {
-      return sendResponse(res, 400, false, null, 'เลขบัตรประชาชนนี้ถูกใช้งานในระบบแล้ว');
+      return sendResponse(res, 400, false, { field: 'nationalId' }, 'เลขบัตรประชาชนนี้ถูกใช้งานในระบบแล้ว');
     }
 
     // Validate teacher-specific fields
@@ -95,7 +95,7 @@ router.post('/register', async (req, res) => {
       }
       // บัญชีธนาคาร: ครูกรอกแค่เลขบัญชี — ชื่อบัญชีดึงจากชื่อ-นามสกุลอัตโนมัติ
       if (!bankAccountNumber) {
-        return sendResponse(res, 400, false, null, 'ครูต้องกรอกเลขบัญชีธนาคาร');
+        return sendResponse(res, 400, false, { field: 'bankAccountNumber' }, 'ครูต้องกรอกเลขบัญชีธนาคาร');
       }
     }
 
@@ -111,10 +111,10 @@ router.post('/register', async (req, res) => {
       // เบอร์ผู้ปกครอง: ตัวเลข 9-10 หลัก และต้องไม่ซ้ำกับเบอร์นักเรียน
       const parentDigits = String(parentContact).replace(/[-\s]/g, '');
       if (!/^[0-9]{9,10}$/.test(parentDigits)) {
-        return sendResponse(res, 400, false, null, 'เบอร์ผู้ปกครองต้องเป็นตัวเลข 9-10 หลัก');
+        return sendResponse(res, 400, false, { field: 'parentContact' }, 'เบอร์ผู้ปกครองต้องเป็นตัวเลข 9-10 หลัก');
       }
       if (parentDigits === String(phone).replace(/[-\s]/g, '')) {
-        return sendResponse(res, 400, false, null, 'เบอร์ผู้ปกครองต้องไม่ซ้ำกับเบอร์นักเรียน');
+        return sendResponse(res, 400, false, { field: 'parentContact' }, 'เบอร์ผู้ปกครองต้องไม่ซ้ำกับเบอร์นักเรียน');
       }
       // บังคับที่อยู่แบบละเอียด
       if (!addressDetail || !subdistrict || !district || !province || !postalCode) {
@@ -125,25 +125,25 @@ router.post('/register', async (req, res) => {
     // Validate email format
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
     if (!emailRegex.test(email)) {
-      return sendResponse(res, 400, false, null, 'รูปแบบอีเมลไม่ถูกต้อง (ตัวอย่าง: name@domain.com)');
+      return sendResponse(res, 400, false, { field: 'email' }, 'รูปแบบอีเมลไม่ถูกต้อง (ตัวอย่าง: name@domain.com)');
     }
 
     // Validate phone format (Thai: 9–10 digits, starting with 0)
     const phoneRegex = /^0[0-9]{8,9}$/;
     if (!phoneRegex.test(phone.replace(/[-\s]/g, ''))) {
-      return sendResponse(res, 400, false, null, 'รูปแบบเบอร์โทรไม่ถูกต้อง (ตัวอย่าง: 0812345678)');
+      return sendResponse(res, 400, false, { field: 'phone' }, 'รูปแบบเบอร์โทรไม่ถูกต้อง (ตัวอย่าง: 0812345678)');
     }
 
     const existingUser = await User.findOne({ email });
     if (existingUser) {
-      return sendResponse(res, 400, false, null, 'อีเมลนี้ถูกใช้งานแล้ว');
+      return sendResponse(res, 400, false, { field: 'email' }, 'อีเมลนี้ถูกใช้งานแล้ว');
     }
 
     // ตรวจสอบเบอร์โทรซ้ำ — 1 เบอร์ ต่อ 1 บัญชี
     const normalizedPhone = phone.replace(/[-\s]/g, '');
     const existingPhone = await User.findOne({ phone: normalizedPhone });
     if (existingPhone) {
-      return sendResponse(res, 400, false, null, 'เบอร์โทรนี้ถูกใช้งานในระบบแล้ว');
+      return sendResponse(res, 400, false, { field: 'phone' }, 'เบอร์โทรนี้ถูกใช้งานในระบบแล้ว');
     }
 
     // Verify email domain — IDN + suffix-disposable + DNS MX/A with timeout
@@ -153,7 +153,7 @@ router.post('/register', async (req, res) => {
     // transient resolver issues fail-open (validator return ok:true, transient:true)
     const emailCheck = await verifyEmailDomain(email);
     if (!emailCheck.ok) {
-      return sendResponse(res, 400, false, null, emailCheck.reason);
+      return sendResponse(res, 400, false, { field: 'email' }, emailCheck.reason);
     }
 
     // Keep the setup challenge in the browser until the applicant confirms the OTP.
@@ -247,7 +247,7 @@ router.post('/register', async (req, res) => {
         nationalId: 'เลขบัตรประชาชนนี้ถูกใช้งานในระบบแล้ว'
       };
       const field = Object.keys(error.keyPattern || {})[0];
-      return sendResponse(res, 400, false, null, messages[field] || 'ข้อมูลนี้ถูกใช้งานในระบบแล้ว');
+      return sendResponse(res, 400, false, { field }, messages[field] || 'ข้อมูลนี้ถูกใช้งานในระบบแล้ว');
     }
     console.error('Register error:', error.name, error.code);
     return sendResponse(res, 500, false, null, 'สมัครสมาชิกล้มเหลว โปรดลองอีกครั้ง');

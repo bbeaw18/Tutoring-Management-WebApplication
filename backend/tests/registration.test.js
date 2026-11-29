@@ -39,7 +39,9 @@ test('registration commits only after the final step', { skip: !process.env.TEST
     addressDetail: '1', subdistrict: 'A', district: 'B', province: 'C', postalCode: '10100', enableTotp: true };
 
   await t.test('same student and guardian phone leaves no account', async () => {
-    assert.equal((await register({ ...student, parentContact: student.phone })).status, 400);
+    const result = await register({ ...student, parentContact: student.phone });
+    assert.equal(result.status, 400);
+    assert.equal(result.data.field, 'parentContact');
     assert.equal(await User.countDocuments(), 0);
   });
   await t.test('abandon, restart, incorrect OTP and successful retry', async () => {
@@ -77,7 +79,9 @@ test('registration commits only after the final step', { skip: !process.env.TEST
     await User.collection.dropIndex('phone_1');
     const requests = [2, 3].map(i => register({ ...student, enableTotp: false, phone: '0810000003',
       nationalId: '100000000000' + i, email: i + '@example.test' }));
-    assert.deepEqual((await Promise.all(requests)).map(r => r.status).sort(), [201, 400]);
+    const results = await Promise.all(requests);
+    assert.deepEqual(results.map(r => r.status).sort(), [201, 400]);
+    assert.equal(results.find(r => r.status === 400).data.field, 'phone');
     assert.equal(await User.countDocuments({ parentContact: student.parentContact }), 2);
     assert.equal(await User.countDocuments({ phone: '0810000003' }), 1);
   });
