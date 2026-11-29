@@ -1,6 +1,8 @@
 const express = require('express');
 const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
+const jwt = require('jsonwebtoken');
+const Notification = require('../models/Notification');
 const router = express.Router();
 const User = require('../models/User');
 const { generateToken, sendResponse } = require('../utils/helpers');
@@ -154,19 +156,37 @@ router.post('/register', async (req, res) => {
       return sendResponse(res, 400, false, null, emailCheck.reason);
     }
 
-    // Generate TOTP secret
-    const secret = enableTotp ? speakeasy.generateSecret({
-      name: `KMS (${email})`,
-      issuer: 'Knowledge Management System'
-    }) : null;
-    const qrCode = secret ? await QRCode.toDataURL(secret.otpauth_url) : undefined;
+    // Keep the setup challenge in the browser until the applicant confirms the OTP.
+    let totpSecret;
+    if (enableTotp) {
+      const challengeKey = crypto.createHmac('sha256', process.env.JWT_SECRET)
+        .update('kms:registration-totp').digest();
+      const subject = email.trim().toLowerCase();
+      if (req.body.setupChallenge === undefined && req.body.otp === undefined) {
+        const secret = speakeasy.generateSecret({ name: `KMS (${email})`, issuer: 'Knowledge Management System' });
+        const qrCode = await QRCode.toDataURL(secret.otpauth_url);
+        const setupChallenge = jwt.sign({ secret: secret.base32 }, challengeKey, { subject, expiresIn: '10m' });
+        return sendResponse(res, 200, true, { setupChallenge, qrCode }, 'กรุณายืนยันรหัสจาก Google Authenticator เพื่อสมัครให้เสร็จ');
+      }
+      try {
+        totpSecret = jwt.verify(req.body.setupChallenge, challengeKey, { subject, algorithms: ['HS256'] }).secret;
+      } catch {
+        return sendResponse(res, 400, false, null, 'คำขอตั้งค่าใช้ไม่ได้หรือหมดอายุ กรุณากดย้อนกลับเพื่อขอ QR ใหม่');
+      }
+      if (!/^\d{6}$/.test(req.body.otp || '') || !speakeasy.totp.verify({
+        secret: totpSecret, encoding: 'base32', token: String(req.body.otp), window: 2
+      })) {
+        return sendResponse(res, 400, false, null, 'รหัส OTP ไม่ถูกต้อง โปรดลองอีกครั้ง');
+      }
+    }
 
-    const newUser = new User({
+    const userData = {
       firstName,
       lastName,
       email,
       password,
       phone: normalizedPhone,
+      selfRegistered: true,
       role,
       lineId,
       age,
@@ -191,38 +211,46 @@ router.post('/register', async (req, res) => {
       district:      role === 'student' ? district : undefined,
       province:      role === 'student' ? province : undefined,
       postalCode:    role === 'student' ? postalCode : undefined,
-      totpSecret: secret?.base32,
-      totpEnabled: false,
+      totpSecret,
+      totpEnabled: enableTotp,
       registrationStatus: role === 'teacher' ? 'unregistered' : 'registered'
-    });
+    };
 
-    await newUser.save();
-
-    // Create notification for managers/admins if teacher registration
+    let newUser;
     if (role === 'teacher') {
-      const Notification = require('../models/Notification');
-      const managers = await User.find({ role: { $in: ['manager', 'admin'] } });
-
-      for (const manager of managers) {
-        await Notification.create({
-          recipient: manager._id,
-          sender: newUser._id,
-          type: 'general',
-          title: 'New Teacher Registration',
-          message: `${firstName} ${lastName} has registered as a teacher and requires approval`,
-          relatedId: newUser._id
-        });
-      }
+      await User.db.transaction(async session => {
+        const teacher = new User(userData);
+        await teacher.save({ session });
+        const managers = await User.find({ role: { $in: ['manager', 'admin'] } }).select('_id').session(session);
+        if (managers.length) {
+          await Notification.insertMany(managers.map(manager => ({
+            recipient: manager._id,
+            sender: teacher._id,
+            type: 'general',
+            title: 'New Teacher Registration',
+            message: `${firstName} ${lastName} has registered as a teacher and requires approval`,
+            relatedId: teacher._id
+          })), { session });
+        }
+        newUser = teacher;
+      });
+    } else {
+      newUser = await new User(userData).save();
     }
 
-    sendResponse(res, 201, true, {
-      userId: newUser._id.toString(),
-      ...(secret && { qrCode, secret: secret.base32 }),
-      user: newUser.toJSON()
-    }, secret ? 'สมัครสมาชิกสำเร็จ กรุณาสแกน QR Code ด้วยแอป Google Authenticator' : 'สมัครสมาชิกสำเร็จ');
+    return sendResponse(res, 201, true, { userId: newUser.id, user: newUser.toJSON() }, 'สมัครสมาชิกสำเร็จ');
   } catch (error) {
-    console.error('Register error:', error);
-    sendResponse(res, 500, false, null, error.message);
+    if (error.code === 11000) {
+      const messages = {
+        phone: 'เบอร์โทรนี้ถูกใช้งานในระบบแล้ว',
+        email: 'อีเมลนี้ถูกใช้งานแล้ว',
+        nationalId: 'เลขบัตรประชาชนนี้ถูกใช้งานในระบบแล้ว'
+      };
+      const field = Object.keys(error.keyPattern || {})[0];
+      return sendResponse(res, 400, false, null, messages[field] || 'ข้อมูลนี้ถูกใช้งานในระบบแล้ว');
+    }
+    console.error('Register error:', error.name, error.code);
+    return sendResponse(res, 500, false, null, 'สมัครสมาชิกล้มเหลว โปรดลองอีกครั้ง');
   }
 });
 

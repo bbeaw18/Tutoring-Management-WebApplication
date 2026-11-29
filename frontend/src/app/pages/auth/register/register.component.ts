@@ -5,7 +5,7 @@ import { Router, RouterModule } from '@angular/router';
 import { Subject, takeUntil } from 'rxjs';
 import { gsap } from 'gsap';
 import { AuthService } from '../../../services/auth.service';
-import { IAuthResponse } from '../../../interfaces/user.interface';
+import { IAuthResponse, IRegisterRequest } from '../../../interfaces/user.interface';
 import { getPaymentChannelGroups } from '../../../shared/constants/payment-channels';
 
 @Component({
@@ -23,6 +23,7 @@ export class RegisterComponent implements OnInit, OnDestroy, AfterViewInit {
   submitted = false;
   errorMessage = '';
   totpQrCode = '';
+  private pendingRegistration?: IRegisterRequest;
   totpSubmitted = false;
   totpForm!: FormGroup;
   showPassword = false;
@@ -313,6 +314,9 @@ export class RegisterComponent implements OnInit, OnDestroy, AfterViewInit {
   }
 
   goBackToForm(): void {
+    this.pendingRegistration = undefined;
+    this.totpQrCode = '';
+    this.totpForm.reset();
     this.currentStep = 'form';
     this.totpSubmitted = false;
     this.errorMessage = '';
@@ -381,29 +385,16 @@ export class RegisterComponent implements OnInit, OnDestroy, AfterViewInit {
         this.loading = false;
 
         if (!payload.enableTotp) {
-          localStorage.removeItem('tempUserId');
-          this.router.navigate(['/login'], {
-            queryParams: {
-              message: this.selectedRole === 'teacher'
-                ? 'สมัครสมาชิกสำเร็จ กรุณารอผู้ดูแลอนุมัติบัญชีครูก่อนเข้าสู่ระบบ'
-                : 'สมัครสมาชิกสำเร็จ กรุณาเข้าสู่ระบบ'
-            }
-          });
+          this.registrationComplete();
           return;
         }
-
-        const userId = response.userId || (response as any).user?._id?.toString();
-        const qrCode = response.qrCode || (response as any).totp?.qrCode;
-
-        if (!userId || !qrCode) {
-          // L2: explicit return — กันสับสนเมื่อมีคน extend logic ข้างล่าง
-          this.errorMessage = 'สมัครสมาชิกสำเร็จแต่ไม่ได้รับ QR Code โปรดติดต่อผู้ดูแลระบบ';
-          window.scrollTo({ top: 0, behavior: 'smooth' });
+        if (!response.setupChallenge || !response.qrCode) {
+          this.errorMessage = 'ไม่สามารถเริ่มตั้งค่า Google Authenticator ได้ กรุณาโหลดหน้าใหม่';
           return;
         }
-        localStorage.setItem('tempUserId', userId);
+        this.pendingRegistration = { ...payload, setupChallenge: response.setupChallenge };
         this.currentStep = 'totp';
-        this.totpQrCode = qrCode;
+        this.totpQrCode = response.qrCode;
       },
       error: (error: any) => {
         this.loading = false;
@@ -421,7 +412,9 @@ export class RegisterComponent implements OnInit, OnDestroy, AfterViewInit {
     if (msg.includes('Email already registered') || msg.includes('อีเมลนี้ถูกใช้งานแล้ว'))
       return 'อีเมลนี้ถูกใช้งานแล้ว กรุณาใช้อีเมลอื่น หรือเข้าสู่ระบบด้วยอีเมลนี้';
     if (msg.includes('เบอร์โทรนี้ถูกใช้งาน') || msg.includes('phone already'))
-      return 'เบอร์โทรนี้ถูกใช้งานในระบบแล้ว กรุณาใช้เบอร์อื่น (1 เบอร์ ต่อ 1 บัญชี)';
+      return this.selectedRole === 'student'
+        ? 'เบอร์โทรนักเรียนนี้มีบัญชีอยู่แล้ว กรุณาตรวจเบอร์ในช่องเบอร์โทรนักเรียน หรือเข้าสู่ระบบด้วยบัญชีเดิม'
+        : 'เบอร์โทรครูนี้มีบัญชีอยู่แล้ว กรุณาตรวจเบอร์หรือเข้าสู่ระบบด้วยบัญชีเดิม';
     if (msg.includes('ไม่อนุญาตให้ใช้อีเมลชั่วคราว'))
       return 'อีเมลชั่วคราว (disposable) ใช้สมัครไม่ได้ กรุณาใช้อีเมลถาวร เช่น Gmail / Outlook / มหาวิทยาลัย';
     if (msg.includes('ไม่พบโดเมน'))
@@ -464,27 +457,30 @@ export class RegisterComponent implements OnInit, OnDestroy, AfterViewInit {
     }
 
     this.loading = true;
-    const userId = localStorage.getItem('tempUserId');
-    const token = this.totpForm.get('otp')?.value;
-
-    if (!userId) {
-      this.errorMessage = 'เกิดข้อผิดพลาด โปรดสมัครสมาชิกใหม่';
+    if (!this.pendingRegistration) {
+      this.goBackToForm();
       this.loading = false;
       return;
     }
-
-    this.authService.verifyTotpSetup(userId, token).pipe(takeUntil(this.destroy$)).subscribe({
+    const otp = this.totpForm.get('otp')?.value;
+    this.authService.register({ ...this.pendingRegistration, otp }).pipe(takeUntil(this.destroy$)).subscribe({
       next: () => {
         this.loading = false;
-        localStorage.removeItem('tempUserId');
-        this.router.navigate(['/login'], {
-          queryParams: { message: 'ตั้งค่า Google Authenticator สำเร็จแล้ว กรุณาเข้าสู่ระบบ' }
-        });
+        this.registrationComplete();
       },
       error: (error: any) => {
         this.loading = false;
         this.errorMessage = error.error?.message || 'รหัส OTP ไม่ถูกต้อง โปรดลองอีกครั้ง';
       }
+    });
+  }
+
+  private registrationComplete(): void {
+    this.pendingRegistration = undefined;
+    this.router.navigate(['/login'], {
+      queryParams: { message: this.selectedRole === 'teacher'
+        ? 'สมัครสมาชิกสำเร็จ กรุณารอผู้ดูแลอนุมัติบัญชีครูก่อนเข้าสู่ระบบ'
+        : 'สมัครสมาชิกสำเร็จ กรุณาเข้าสู่ระบบ' }
     });
   }
 }

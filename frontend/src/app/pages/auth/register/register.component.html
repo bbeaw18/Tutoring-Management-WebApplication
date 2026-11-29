@@ -317,7 +317,7 @@
                   <input type="tel" id="phone" formControlName="phone" placeholder=" "
                          inputmode="tel" autocomplete="tel"
                          [class.is-error]="submitted && f['phone'].invalid"/>
-                  <label for="phone" class="field-label">เบอร์โทร</label>
+                  <label for="phone" class="field-label">{{ selectedRole === 'student' ? 'เบอร์โทรนักเรียน' : 'เบอร์โทรครู' }}</label>
                   <span class="field-underline" aria-hidden="true"></span>
                 </div>
                 <div *ngIf="submitted && f['phone'].invalid" class="field-error">
@@ -699,7 +699,7 @@
         <header class="form-head form-head-center">
           <p class="form-eyebrow">Two-factor · 2FA</p>
           <h2 id="totpHeading" class="form-title">ตั้งค่า Google Authenticator</h2>
-          <p class="form-sub">สแกน QR Code ด้านล่างเพื่อเปิดใช้งานการยืนยันสองชั้น</p>
+          <p class="form-sub">สแกน QR แล้วกรอกรหัส 6 หลักภายใน 10 นาที ระบบจะสร้างบัญชีเมื่อยืนยันสำเร็จ</p>
         </header>
 
         <div *ngIf="errorMessage" class="alert alert-error" role="alert" aria-live="assertive">

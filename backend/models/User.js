@@ -62,6 +62,7 @@ const UserSchema = new mongoose.Schema({
     type: String,
     default: null
   },
+  selfRegistered: { type: Boolean, select: false },
   parentContact: {
     type: String,
     default: null
@@ -215,6 +216,12 @@ const UserSchema = new mongoose.Schema({
   }
 });
 
+// Existing installations may have legacy duplicate phones. Enforce uniqueness for
+// new self-registrations even while those earlier accounts are being reconciled.
+UserSchema.index({ phone: 1, selfRegistered: 1 }, {
+  unique: true, partialFilterExpression: { selfRegistered: true }
+});
+
 UserSchema.pre('save', async function (next) {
   if (!this.isModified('password')) return next();
 
@@ -238,6 +245,7 @@ UserSchema.methods.toJSON = function () {
   const user = this.toObject({ virtuals: true });
   delete user.password;
   delete user.totpSecret;
+  delete user.selfRegistered;
   delete user.resetPasswordTokenHash;
   delete user.resetPasswordExpires;
   delete user.passwordResetOtp;

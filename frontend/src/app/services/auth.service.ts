@@ -48,12 +48,7 @@ export class AuthService {
 
   register(request: IRegisterRequest): Observable<IAuthResponse> {
     return this.http.post<IApiResponse<IAuthResponse>>(`${this.apiUrl}/register`, request).pipe(
-      map(res => res.data),
-      tap(response => {
-        if (response.userId) {
-          localStorage.setItem('tempUserId', response.userId);
-        }
-      })
+      map(res => res.data)
     );
   }
 

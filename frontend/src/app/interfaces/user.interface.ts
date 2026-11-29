@@ -67,7 +67,9 @@ export interface IRegisterRequest {
   email: string;
   password: string;
   enableTotp?: boolean;
-  confirmPassword: string;
+  confirmPassword?: string;
+  setupChallenge?: string;
+  otp?: string;
   phone: string;
   role: 'teacher' | 'student';
   lineId?: string;
@@ -79,6 +81,7 @@ export interface IRegisterRequest {
 }
 
 export interface IAuthResponse {
+  setupChallenge?: string;
   token?: string;
   user?: IUser;
   requireOtp?: boolean;
