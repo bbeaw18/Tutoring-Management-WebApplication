@@ -1062,49 +1062,32 @@ router.delete('/:id', authenticateToken, roleCheck(['admin', 'manager']), async 
 // ────────────────────────────────────────────────────────────────────────────
 router.patch('/:id/manager-confirm', authenticateToken, roleCheck(['admin', 'manager']), async (req, res) => {
   try {
-    // ✅ populate course เพื่อให้ดึง subject ได้
-    const schedule = await Schedule.findById(req.params.id)
-      .populate('teacher', 'firstName lastName nickname email')
-      .populate('students', 'firstName lastName nickname email grade academicYear')
-      .populate('course', 'name subject');
-
-    if (!schedule) return sendResponse(res, 404, false, null, 'Schedule not found');
-
-    if (schedule.status !== 'awaiting_confirmation') {
-      return sendResponse(res, 400, false, null, `ไม่สามารถยืนยันได้: สถานะปัจจุบันคือ "${schedule.status}"`);
+    let schedule, attendances;
+    await Schedule.db.transaction(async session => {
+      // Claim the pending schedule and credit hours from the same revision.
+      schedule = await Schedule.findOneAndUpdate(
+        { _id: req.params.id, status: 'awaiting_confirmation' },
+        { $set: { status: 'completed', managerConfirmedBy: req.user.id, managerConfirmedAt: new Date(), updatedAt: new Date() } },
+        { new: true, session }
+      ).populate('teacher', 'firstName lastName nickname email')
+        .populate('students', 'firstName lastName nickname email grade academicYear')
+        .populate('course', 'name subject');
+      if (!schedule) return;
+      const hours = (schedule.totalDurationMinutes || 0) / 60;
+      attendances = await Attendance.find({ schedule: schedule._id }).select('student').session(session);
+      if (hours > 0) {
+        if (schedule.teacher) await User.updateOne({ _id: schedule.teacher._id }, { $inc: { teachingHours: hours } }, { session });
+        await User.updateMany({ _id: { $in: attendances.map(a => a.student) } }, { $inc: { learningHours: hours } }, { session });
+      }
+      if (schedule.course) await Course.updateOne({ _id: schedule.course._id }, { $set: { status: 'completed' } }, { session });
+    });
+    if (!schedule) {
+      const current = await Schedule.findById(req.params.id).select('status');
+      if (!current) return sendResponse(res, 404, false, null, 'Schedule not found');
+      return sendResponse(res, 400, false, null, `ไม่สามารถยืนยันได้: สถานะปัจจุบันคือ "${current.status}"`);
     }
-
     const durationHours = (schedule.totalDurationMinutes || 0) / 60;
-
-    // บันทึก teachingHours ของครู
-    if (schedule.teacher && durationHours > 0) {
-      await User.findByIdAndUpdate(schedule.teacher._id, { $inc: { teachingHours: durationHours } });
-    }
-
-    // บันทึก learningHours ของนักเรียนที่เช็คชื่อ
-    const attendances = await Attendance.find({ schedule: schedule._id }).select('student');
     const attendedStudentIds = attendances.map(a => a.student.toString());
-    for (const att of attendances) {
-      if (durationHours > 0) {
-        await User.findByIdAndUpdate(att.student, { $inc: { learningHours: durationHours } });
-      }
-    }
-
-    // mark completed
-    schedule.status = 'completed';
-    schedule.managerConfirmedBy = req.user.id;
-    schedule.managerConfirmedAt = new Date();
-    await schedule.save();
-
-    // ── Sync Course.status = 'completed' ให้ตรงกัน (ถ้ายังไม่ completed) ──
-    if (schedule.course?._id) {
-      try {
-        await Course.findByIdAndUpdate(schedule.course._id, { status: 'completed' });
-      } catch (syncErr) {
-        console.error('[ManagerConfirm] Course status sync failed (non-blocking):', syncErr.message);
-      }
-    }
-
     const attendanceCount = attendances.length;
     // ✅ ดึง subject จาก course (Schedule schema ไม่มี field subject)
     const subjectName     = schedule.course?.subject || schedule.course?.name || '';

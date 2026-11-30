@@ -10,11 +10,12 @@ const Enrollment = require('../models/Enrollment');
 const Notification = require('../models/Notification');
 const { authenticateToken } = require('../middleware/auth');
 const { roleCheck } = require('../middleware/roleCheck');
-const { sendResponse, getPaginationParams, createPaginationObject } = require('../utils/helpers');
+const { sendResponse, getPaginationParams, createPaginationObject, computeEffectiveTeacherIncome } = require('../utils/helpers');
 const {
   sendCourseCreatedTeacherEmail, sendCourseCreatedStudentEmail, sendCourseAcceptedEmail,
   sendScheduleEditedTeacherEmail, sendScheduleEditedStudentEmail
 } = require('../services/emailService');
+const { qrWindow } = require('../utils/qrWindow');
 const { reverseCompletedScheduleHours } = require('../services/hoursService');
 
 // ── Recurrence generator (แบบ Google Calendar) ─────────────────────────────
@@ -668,159 +669,208 @@ router.patch('/:id/edit-booking', authenticateToken, roleCheck(['admin', 'manage
       return d > 0 ? d : null;
     };
 
-    const course = await Course.findById(req.params.id)
-      .populate('teacher', 'firstName lastName nickname email')
-      .populate('students', 'firstName lastName nickname email grade academicYear');
-
-    if (!course) return sendResponse(res, 404, false, null, 'Course not found');
-    if (course.status === 'cancelled') {
-      return sendResponse(res, 400, false, null, 'ไม่สามารถแก้ไขนัดสอนที่ถูกยกเลิกแล้ว');
+    if ([startTime, endTime].some(time => time !== undefined && !/^([01]\d|2[0-3]):[0-5]\d$/.test(time))) {
+      return sendResponse(res, 400, false, null, 'กรุณากรอกเวลาเป็นชั่วโมงและนาที เช่น 21:00');
     }
+    let course, oldDate, oldStartTime, oldEndTime, spreadCount;
+    await mongoose.connection.transaction(async session => {
+      course = await Course.findById(req.params.id).session(session);
 
-    // บันทึกค่าเดิมก่อนแก้ไข (สำหรับส่งอีเมลเปรียบเทียบ)
-    const oldDate      = course.scheduledDate;
-    const oldStartTime = course.startTime;
-    const oldEndTime   = course.endTime;
-
-    // อัพเดต Course
-    if (scheduledDate !== undefined) course.scheduledDate = new Date(scheduledDate);
-    if (startTime     !== undefined) course.startTime     = startTime;
-    if (endTime       !== undefined) course.endTime       = endTime;
-    if (subject       !== undefined) course.subject       = subject;
-    if (teachingType  !== undefined) course.teachingType  = teachingType;
-    if (gradeLevel    !== undefined) course.gradeLevel    = gradeLevel;
-    if (description   !== undefined) course.description   = description;
-    if (teacher       !== undefined) course.teacher       = teacher;
-    if (teacherIncomeIndividual !== undefined) course.teacherIncomeIndividual = Number(teacherIncomeIndividual);
-    if (teacherIncomeGroup      !== undefined) course.teacherIncomeGroup      = Number(teacherIncomeGroup);
-    if (coursePrice             !== undefined) course.coursePrice             = Number(coursePrice);
-
-    await course.save();
-
-    // ── อัพเดต Schedule ที่เชื่อมกับ Course นี้ ──
-    // แยกเป็น 2 ชั้น เพื่อให้แก้ราคาคลาสที่จบไปแล้วทำได้ (correction) แต่
-    // ไม่อนุญาตเปลี่ยนวัน/เวลา/ครูของคลาสที่จบแล้ว เพราะกระทบสถานะการยืนยัน
-
-    // ── 1) Price/income ── sync ทุก schedule รวมถึงที่ completed/awaiting_confirmation
-    //    (เพื่อให้ revenue/history แสดงราคาตรงกับ course management หลังแก้ไข)
-    const priceUpdate = {};
-    if (teacherIncomeIndividual !== undefined) priceUpdate.teacherIncomeIndividual = Number(teacherIncomeIndividual);
-    if (teacherIncomeGroup      !== undefined) priceUpdate.teacherIncomeGroup      = Number(teacherIncomeGroup);
-    if (coursePrice             !== undefined) priceUpdate.coursePrice             = Number(coursePrice);
-    if (Object.keys(priceUpdate).length > 0) {
-      await Schedule.updateMany(
-        { course: course._id, status: { $ne: 'cancelled' } },
-        { $set: priceUpdate }
-      );
-    }
-
-    // ── 1b) Recompute actualTeacherIncome snapshot for finished schedules ──
-    //    actualTeacherIncome is frozen when the class closes; if the manager
-    //    corrects the teacher rate afterwards the snapshot must be re-derived,
-    //    otherwise history/revenue keep showing the old income.
-    if (teacherIncomeIndividual !== undefined || teacherIncomeGroup !== undefined) {
-      const { computeEffectiveTeacherIncome } = require('../utils/helpers');
-      const finished = await Schedule.find({
-        course: course._id,
-        status: { $in: ['completed', 'awaiting_confirmation'] }
-      });
-      for (const sch of finished) {
-        const attendanceCount = await Attendance.countDocuments({ schedule: sch._id });
-        sch.actualTeacherIncome = computeEffectiveTeacherIncome(sch, attendanceCount);
-        await sch.save();
+      if (!course) throw Object.assign(new Error('Course not found'), { status: 404 });
+      if (course.status === 'cancelled') {
+        throw Object.assign(new Error('ไม่สามารถแก้ไขนัดสอนที่ถูกยกเลิกแล้ว'), { status: 400 });
       }
-    }
 
-    // ── 2) Date/time/teacher ── sync เฉพาะ schedule ที่ยังไม่ completed/cancelled
-    //    + reset teacherConfirmed เมื่อมีการเปลี่ยนวัน/เวลา/ครู
-    const scheduleUpdate = {};
-    if (scheduledDate !== undefined) scheduleUpdate.date      = new Date(scheduledDate);
-    if (startTime     !== undefined) scheduleUpdate.startTime = startTime;
-    if (endTime       !== undefined) scheduleUpdate.endTime   = endTime;
-    if (teacher       !== undefined) scheduleUpdate.teacher   = teacher;
-    // sync duration เมื่อแก้เวลา (updateMany bypass pre-save hook)
-    const anchorDur = durationFromTimes(course.startTime, course.endTime);
-    if ((startTime !== undefined || endTime !== undefined) && anchorDur) scheduleUpdate.totalDurationMinutes = anchorDur;
+      // บันทึกค่าเดิมก่อนแก้ไข (สำหรับส่งอีเมลเปรียบเทียบ)
+      oldDate      = course.scheduledDate;
+      oldStartTime = course.startTime;
+      oldEndTime   = course.endTime;
 
-    const significantChange =
-      scheduledDate !== undefined ||
-      startTime     !== undefined ||
-      endTime       !== undefined ||
-      teacher       !== undefined;
-    if (significantChange) {
-      scheduleUpdate.teacherConfirmed   = false;
-      scheduleUpdate.teacherConfirmedAt = null;
-      scheduleUpdate.status             = 'pending'; // กลับไปรอครูยืนยัน
-      // Reset Course-level acceptance ด้วย (ครูคนใหม่ยังไม่ได้รับ)
-      course.teacherAccepted = false;
-      if (course.status === 'approved') course.status = 'pending';
-      await course.save();
-    }
-
-    if (Object.keys(scheduleUpdate).length > 0) {
-      await Schedule.updateMany(
-        { course: course._id, status: { $nin: ['cancelled', 'completed', 'awaiting_confirmation'] } },
-        { $set: scheduleUpdate }
-      );
-    }
-
-    // ── Series scope ── กระจายการแก้ไปยังคลาสอื่นในชุด (this and following / all)
-    //   ไม่กระจาย scheduledDate — แต่ละคลาสคงวันของตัวเอง (เปลี่ยนแค่ "เวลา" และรายละเอียด)
-    let spreadCount = 0;
-    if (scope && scope !== 'this' && course.seriesId) {
-      const courseSpread = {};
-      if (startTime    !== undefined) courseSpread.startTime    = startTime;
-      if (endTime      !== undefined) courseSpread.endTime      = endTime;
-      if (subject      !== undefined) courseSpread.subject      = subject;
-      if (teachingType !== undefined) courseSpread.teachingType = teachingType;
-      if (gradeLevel   !== undefined) courseSpread.gradeLevel   = gradeLevel;
-      if (description  !== undefined) courseSpread.description  = description;
-      if (teacher      !== undefined) courseSpread.teacher      = teacher;
-      if (teacherIncomeIndividual !== undefined) courseSpread.teacherIncomeIndividual = Number(teacherIncomeIndividual);
-      if (teacherIncomeGroup      !== undefined) courseSpread.teacherIncomeGroup      = Number(teacherIncomeGroup);
-      if (coursePrice             !== undefined) courseSpread.coursePrice             = Number(coursePrice);
-
-      const siblingFilter = { seriesId: course.seriesId, _id: { $ne: course._id }, status: { $ne: 'cancelled' } };
-      if (scope === 'following') siblingFilter.scheduledDate = { $gte: oldDate };
-
-      const siblingIds = (await Course.find(siblingFilter).select('_id')).map(s => s._id);
-      spreadCount = siblingIds.length;
-
-      if (siblingIds.length > 0 && Object.keys(courseSpread).length > 0) {
-        await Course.updateMany({ _id: { $in: siblingIds } }, { $set: courseSpread });
-
-        // Schedule: price sync ทุกสถานะ (ยกเว้น cancelled)
-        const sPrice = {};
-        if (courseSpread.teacherIncomeIndividual !== undefined) sPrice.teacherIncomeIndividual = courseSpread.teacherIncomeIndividual;
-        if (courseSpread.teacherIncomeGroup      !== undefined) sPrice.teacherIncomeGroup      = courseSpread.teacherIncomeGroup;
-        if (courseSpread.coursePrice             !== undefined) sPrice.coursePrice             = courseSpread.coursePrice;
-        if (Object.keys(sPrice).length > 0) {
-          await Schedule.updateMany({ course: { $in: siblingIds }, status: { $ne: 'cancelled' } }, { $set: sPrice });
+      const schedules = await Schedule.find({ course: course._id, status: { $ne: 'cancelled' } }).session(session);
+      const attended = await Attendance.distinct('schedule', { schedule: { $in: schedules.map(s => s._id) } }).session(session);
+      const attendedIds = new Set(attended.map(String));
+      const keepConfirmation = schedules.filter(s => s.status === 'awaiting_confirmation' || attendedIds.has(s.id));
+      const finalStates = ['completed', 'absent'];
+      const thaiDay = value => new Date(value).toLocaleDateString('en-CA', { timeZone: 'Asia/Bangkok' });
+      for (const s of schedules) {
+        if (!finalStates.includes(s.status) && !keepConfirmation.includes(s)) continue;
+        if ((scheduledDate !== undefined && thaiDay(scheduledDate) !== thaiDay(s.date)) ||
+            (teacher !== undefined && String(teacher) !== String(s.teacher))) {
+          throw Object.assign(new Error('คลาสนี้บันทึกผลการเรียนแล้ว จึงเปลี่ยนวันหรือครูไม่ได้'), { status: 409 });
         }
-
-        // Schedule: time/teacher sync เฉพาะที่ยังไม่จบ + reset การยืนยันครู
-        const sTime = {};
-        if (startTime !== undefined) sTime.startTime = startTime;
-        if (endTime   !== undefined) sTime.endTime   = endTime;
-        if (teacher   !== undefined) sTime.teacher   = teacher;
-        const spreadDur = durationFromTimes(startTime ?? course.startTime, endTime ?? course.endTime);
-        if ((startTime !== undefined || endTime !== undefined) && spreadDur) sTime.totalDurationMinutes = spreadDur;
-        const sig = startTime !== undefined || endTime !== undefined || teacher !== undefined;
-        if (sig) { sTime.teacherConfirmed = false; sTime.teacherConfirmedAt = null; sTime.status = 'pending'; }
-        if (Object.keys(sTime).length > 0) {
-          await Schedule.updateMany(
-            { course: { $in: siblingIds }, status: { $nin: ['cancelled', 'completed', 'awaiting_confirmation'] } },
-            { $set: sTime }
-          );
-        }
-        if (sig) {
-          await Course.updateMany(
-            { _id: { $in: siblingIds }, status: 'approved' },
-            { $set: { teacherAccepted: false, status: 'pending' } }
-          );
+        if (finalStates.includes(s.status) && ((startTime !== undefined && startTime !== s.startTime) ||
+            (endTime !== undefined && endTime !== s.endTime))) {
+          throw Object.assign(new Error('คลาสนี้สรุปผลแล้ว จึงแก้เวลาเรียนผ่านหน้านี้ไม่ได้'), { status: 409 });
         }
       }
-    }
+
+      // อัพเดต Course
+      if (scheduledDate !== undefined) course.scheduledDate = new Date(scheduledDate);
+      if (startTime     !== undefined) course.startTime     = startTime;
+      if (endTime       !== undefined) course.endTime       = endTime;
+      if (subject       !== undefined) course.subject       = subject;
+      if (teachingType  !== undefined) course.teachingType  = teachingType;
+      if (gradeLevel    !== undefined) course.gradeLevel    = gradeLevel;
+      if (description   !== undefined) course.description   = description;
+      if (teacher       !== undefined) course.teacher       = teacher;
+      if (teacherIncomeIndividual !== undefined) course.teacherIncomeIndividual = Number(teacherIncomeIndividual);
+      if (teacherIncomeGroup      !== undefined) course.teacherIncomeGroup      = Number(teacherIncomeGroup);
+      if (coursePrice             !== undefined) course.coursePrice             = Number(coursePrice);
+
+      if (schedules.length === 1 && keepConfirmation.length && schedules[0].teacherConfirmed &&
+          String(schedules[0].teacher) === String(course.teacher) && course.status === 'pending') {
+        course.teacherAccepted = true;
+        course.status = 'approved';
+      }
+      await course.save({ session });
+
+      // ── อัพเดต Schedule ที่เชื่อมกับ Course นี้ ──
+      // แยกเป็น 2 ชั้น เพื่อให้แก้ราคาคลาสที่จบไปแล้วทำได้ (correction) แต่
+      // ไม่อนุญาตเปลี่ยนวัน/เวลา/ครูของคลาสที่จบแล้ว เพราะกระทบสถานะการยืนยัน
+
+      // ── 1) Price/income ── sync ทุก schedule รวมถึงที่ completed/awaiting_confirmation
+      //    (เพื่อให้ revenue/history แสดงราคาตรงกับ course management หลังแก้ไข)
+      const priceUpdate = {};
+      if (teacherIncomeIndividual !== undefined) priceUpdate.teacherIncomeIndividual = Number(teacherIncomeIndividual);
+      if (teacherIncomeGroup      !== undefined) priceUpdate.teacherIncomeGroup      = Number(teacherIncomeGroup);
+      if (coursePrice             !== undefined) priceUpdate.coursePrice             = Number(coursePrice);
+      if (Object.keys(priceUpdate).length > 0) {
+        await Schedule.updateMany(
+          { course: course._id, status: { $ne: 'cancelled' } },
+          { $set: priceUpdate }, { session }
+        );
+      }
+
+      // Preserve confirmations and use the actual attendance when repricing a checked-in class.
+      const hasTime = startTime !== undefined || endTime !== undefined;
+      for (const s of schedules) {
+        if (!keepConfirmation.includes(s) && !finalStates.includes(s.status)) continue;
+        if (s.status === 'absent') continue;
+        Object.assign(s, priceUpdate);
+        if (hasTime && s.status !== 'completed') {
+          s.startTime = startTime ?? s.startTime;
+          s.endTime = endTime ?? s.endTime;
+          s.totalDurationMinutes = durationFromTimes(s.startTime, s.endTime);
+          if (s.qrActive) s.qrExpiresAt = qrWindow(s).closesAt;
+        }
+        if (hasTime || teacherIncomeIndividual !== undefined || teacherIncomeGroup !== undefined) {
+          const count = await Attendance.countDocuments({ schedule: s._id }).session(session);
+          s.actualTeacherIncome = computeEffectiveTeacherIncome(s, count);
+          await s.save({ session });
+        }
+      }
+
+      // ── 2) Date/time/teacher ── sync เฉพาะ schedule ที่ยังไม่ completed/cancelled
+      //    + reset teacherConfirmed เมื่อมีการเปลี่ยนวัน/เวลา/ครู
+      const scheduleUpdate = {};
+      if (scheduledDate !== undefined) scheduleUpdate.date      = new Date(scheduledDate);
+      if (startTime     !== undefined) scheduleUpdate.startTime = startTime;
+      if (endTime       !== undefined) scheduleUpdate.endTime   = endTime;
+      if (teacher       !== undefined) scheduleUpdate.teacher   = teacher;
+      // sync duration เมื่อแก้เวลา (updateMany bypass pre-save hook)
+      const anchorDur = durationFromTimes(course.startTime, course.endTime);
+      if ((startTime !== undefined || endTime !== undefined) && anchorDur) scheduleUpdate.totalDurationMinutes = anchorDur;
+
+      const significantChange =
+        scheduledDate !== undefined ||
+        startTime     !== undefined ||
+        endTime       !== undefined ||
+        teacher       !== undefined;
+      if (significantChange) {
+        scheduleUpdate.teacherConfirmed   = false;
+        scheduleUpdate.teacherConfirmedAt = null;
+        scheduleUpdate.status             = 'pending'; // กลับไปรอครูยืนยัน
+        // Reset Course-level acceptance ด้วย (ครูคนใหม่ยังไม่ได้รับ)
+        if (!keepConfirmation.length && !schedules.some(s => finalStates.includes(s.status))) {
+          course.teacherAccepted = false;
+          if (course.status === 'approved') course.status = 'pending';
+          await course.save({ session });
+        }
+      }
+
+      if (Object.keys(scheduleUpdate).length > 0) {
+        await Schedule.updateMany(
+          { course: course._id, _id: { $nin: keepConfirmation.map(s => s._id) }, status: { $nin: ['cancelled', 'completed', 'absent', 'awaiting_confirmation'] } },
+          { $set: scheduleUpdate }, { session }
+        );
+      }
+
+      // ── Series scope ── กระจายการแก้ไปยังคลาสอื่นในชุด (this and following / all)
+      //   ไม่กระจาย scheduledDate — แต่ละคลาสคงวันของตัวเอง (เปลี่ยนแค่ "เวลา" และรายละเอียด)
+      spreadCount = 0;
+      if (scope && scope !== 'this' && course.seriesId) {
+        const courseSpread = {};
+        if (startTime    !== undefined) courseSpread.startTime    = startTime;
+        if (endTime      !== undefined) courseSpread.endTime      = endTime;
+        if (subject      !== undefined) courseSpread.subject      = subject;
+        if (teachingType !== undefined) courseSpread.teachingType = teachingType;
+        if (gradeLevel   !== undefined) courseSpread.gradeLevel   = gradeLevel;
+        if (description  !== undefined) courseSpread.description  = description;
+        if (teacher      !== undefined) courseSpread.teacher      = teacher;
+        if (teacherIncomeIndividual !== undefined) courseSpread.teacherIncomeIndividual = Number(teacherIncomeIndividual);
+        if (teacherIncomeGroup      !== undefined) courseSpread.teacherIncomeGroup      = Number(teacherIncomeGroup);
+        if (coursePrice             !== undefined) courseSpread.coursePrice             = Number(coursePrice);
+
+        const siblingFilter = { seriesId: course.seriesId, _id: { $ne: course._id }, status: { $ne: 'cancelled' } };
+        if (scope === 'following') siblingFilter.scheduledDate = { $gte: oldDate };
+
+        const siblingIds = (await Course.find(siblingFilter).select('_id').session(session)).map(s => s._id);
+        let reschedulableIds = siblingIds;
+        if (hasTime || teacher !== undefined) {
+          // A series edit reschedules future bookings. Past check-ins are corrected individually.
+          const siblings = await Schedule.find({ course: { $in: siblingIds } }).select('course status').session(session);
+          const scanned = await Attendance.distinct('schedule', { schedule: { $in: siblings.map(s => s._id) } }).session(session);
+          const scannedIds = new Set(scanned.map(String));
+          const lockedCourses = new Set(siblings.filter(s => scannedIds.has(s.id) ||
+            ['awaiting_confirmation', 'completed', 'absent'].includes(s.status)).map(s => String(s.course)));
+          reschedulableIds = siblingIds.filter(id => !lockedCourses.has(String(id)));
+        }
+        spreadCount = siblingIds.length;
+
+        if (siblingIds.length > 0 && Object.keys(courseSpread).length > 0) {
+          const { startTime: newStart, endTime: newEnd, teacher: newTeacher, ...details } = courseSpread;
+          if (Object.keys(details).length) {
+            await Course.updateMany({ _id: { $in: siblingIds } }, { $set: details }, { session });
+          }
+          const timing = {};
+          if (newStart !== undefined) timing.startTime = newStart;
+          if (newEnd !== undefined) timing.endTime = newEnd;
+          if (newTeacher !== undefined) timing.teacher = newTeacher;
+          if (Object.keys(timing).length) {
+            await Course.updateMany({ _id: { $in: reschedulableIds } }, { $set: timing }, { session });
+          }
+
+          // Schedule: price sync ทุกสถานะ (ยกเว้น cancelled)
+          const sPrice = {};
+          if (courseSpread.teacherIncomeIndividual !== undefined) sPrice.teacherIncomeIndividual = courseSpread.teacherIncomeIndividual;
+          if (courseSpread.teacherIncomeGroup      !== undefined) sPrice.teacherIncomeGroup      = courseSpread.teacherIncomeGroup;
+          if (courseSpread.coursePrice             !== undefined) sPrice.coursePrice             = courseSpread.coursePrice;
+          if (Object.keys(sPrice).length > 0) {
+            await Schedule.updateMany({ course: { $in: siblingIds }, status: { $ne: 'cancelled' } }, { $set: sPrice }, { session });
+          }
+
+          // Schedule: time/teacher sync เฉพาะที่ยังไม่จบ + reset การยืนยันครู
+          const sTime = { ...timing };
+          const spreadDur = durationFromTimes(startTime ?? course.startTime, endTime ?? course.endTime);
+          if ((startTime !== undefined || endTime !== undefined) && spreadDur) sTime.totalDurationMinutes = spreadDur;
+          const sig = startTime !== undefined || endTime !== undefined || teacher !== undefined;
+          if (sig) { sTime.teacherConfirmed = false; sTime.teacherConfirmedAt = null; sTime.status = 'pending'; }
+          if (Object.keys(sTime).length > 0) {
+            await Schedule.updateMany(
+              { course: { $in: reschedulableIds }, status: { $nin: ['cancelled', 'completed', 'awaiting_confirmation', 'absent'] } },
+              { $set: sTime }, { session }
+            );
+          }
+          if (sig) {
+            await Course.updateMany(
+              { _id: { $in: reschedulableIds }, status: 'approved' },
+              { $set: { teacherAccepted: false, status: 'pending' } }, { session }
+            );
+          }
+        }
+      }
+    });
+    course.$session(null);
 
     // โหลดข้อมูลใหม่หลัง save
     await course.populate('teacher', 'firstName lastName nickname email');
@@ -887,6 +937,7 @@ router.patch('/:id/edit-booking', authenticateToken, roleCheck(['admin', 'manage
     const spreadMsg = spreadCount > 0 ? ` (ปรับใช้กับอีก ${spreadCount} คลาสในชุด)` : '';
     sendResponse(res, 200, true, course, `แก้ไขนัดสอนสำเร็จ${spreadMsg} — ส่งอีเมลแจ้งเตือนแล้ว`);
   } catch (error) {
+    if (error.status === 400 || error.status === 404 || error.status === 409) return sendResponse(res, error.status, false, null, error.message);
     console.error('Edit booking error:', error);
     sendResponse(res, 500, false, null, error.message);
   }
