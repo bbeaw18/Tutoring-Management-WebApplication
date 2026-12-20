@@ -21,6 +21,7 @@ const teacherAvailabilityRoutes = require('./routes/teacherAvailability');
 const reviewsRoutes = require('./routes/reviews');
 const lineRoutes = require('./routes/line');
 const { runLineReminders } = require('./services/lineReminderService');
+const { runSlipChecks } = require('./services/lineSlipService');
 const { runPaymentReminderJob } = require('./services/paymentReminderService');
 
 const app = express();
@@ -151,6 +152,19 @@ setInterval(() => {
     runPaymentReminderJob(nowUTC);
   }
 }, 60 * 60 * 1000);
+
+if (process.env.LINE_SLIP_TEST_ENABLED === 'true' && ['test', 'staging'].includes(process.env.NODE_ENV)) {
+  let processing = false;
+  const check = async () => {
+    if (processing) return;
+    processing = true;
+    try { await runSlipChecks(); }
+    catch (error) { console.error('[LINE] Slip check failed:', error.code || error.name); }
+    finally { processing = false; }
+  };
+  mongoose.connection.once('open', check);
+  setInterval(check, 3000);
+}
 
 if (process.env.LINE_REMINDERS_ENABLED === 'true') {
   const tick = () => runLineReminders().catch(error =>

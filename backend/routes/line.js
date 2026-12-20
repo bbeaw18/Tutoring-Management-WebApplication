@@ -6,6 +6,8 @@ const { roleCheck } = require('../middleware/roleCheck');
 const { sendResponse } = require('../utils/helpers');
 const { verifyIdentity, verifyFriendship, validSignature, observeFriendship, lineUserId } = require('../services/lineService');
 const { previewReminders } = require('../services/lineReminderService');
+const { pilotIds } = require('../services/linePilot');
+const { enqueueSlip } = require('../services/lineSlipService');
 
 const router = express.Router();
 const student = [authenticateToken, roleCheck(['student'])];
@@ -15,6 +17,7 @@ const handle = fn => async (req, res) => {
   try {
     await fn(req, res);
   } catch (error) {
+    if (error.httpStatus) return sendResponse(res, error.httpStatus, false, null, error.message);
     if (error.code === 11000) {
       return sendResponse(res, 409, false, null, 'บัญชี LINE หรือบัญชีนักเรียนนี้ผูกไว้แล้ว');
     }
@@ -33,8 +36,10 @@ function connectionStatus(link, userId) {
   };
 }
 
+require('./lineFamily')(router, staff, handle);
+
 router.get('/config', (req, res) => sendResponse(res, 200, true, {
-  liffId: process.env.LINE_LIFF_ID || null
+  liffId: process.env.LINE_LIFF_ID || null, family: pilotIds().length > 0
 }, 'LINE configuration'));
 
 router.post('/connection/status', student, handle(async (req, res) => {
@@ -69,7 +74,8 @@ router.put('/connection', student, handle(async (req, res) => {
   // also prevents one student from linking two LINE accounts concurrently.
   await LineConnection.init();
   const link = await LineConnection.findOneAndUpdate({
-    _id: userId, $or: [{ student: { $exists: false } }, { student: req.user.id }]
+    _id: userId, guardianships: { $not: { $gt: 0 } }, manager: { $exists: false },
+    $or: [{ student: { $exists: false } }, { student: req.user.id }]
   }, { $set: { student: req.user.id, optedIn } }, { new: true });
   if (!link) return sendResponse(res, 409, false, null, 'บัญชี LINE นี้ผูกไว้แล้ว');
   sendResponse(res, 200, true, connectionStatus(link, userId), 'LINE connection saved');
@@ -97,7 +103,8 @@ const webhook = handle(async (req, res) => {
   }
   if (!Array.isArray(events)) return sendResponse(res, 400, false, null, 'Invalid LINE events');
   for (const event of events) {
-    if (['follow', 'unfollow'].includes(event.type) && event.source?.type === 'user'
+    if (event?.type === 'message' && event.message?.type === 'image') await enqueueSlip(event);
+    if (['follow', 'unfollow'].includes(event?.type) && event.source?.type === 'user'
       && lineUserId.test(event.source.userId) && Number.isSafeInteger(event.timestamp)) {
       await observeFriendship(event.source.userId, event.type === 'follow', event.timestamp);
     }

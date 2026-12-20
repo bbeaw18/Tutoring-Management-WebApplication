@@ -152,6 +152,9 @@ router.post('/', authenticateToken, upload.single('slipImage'), async (req, res)
 
     const student = req.user.id;
     const slipImage = req.file ? `/uploads/${req.file.filename}` : null;
+    if (require('../services/linePilot').inPilot(student)) {
+      return sendResponse(res, 409, false, null, 'กรุณาใช้เมนูค่าเรียนเพื่อแจ้งชำระ');
+    }
 
     const payment = new Payment({
       student,
@@ -252,8 +255,9 @@ router.get('/unpaid', authenticateToken, roleCheck(['student']), async (req, res
         classDate: schedules.get(String(quote.schedule))?.date,
         amount: total(quote.items), createdAt: quote.createdAt });
     }
-    const reviewMonths = [...new Set(coverage.review.map(entry => entry.month))];
-    sendResponse(res, 200, true, { unpaid, totalAmount: total(unpaid), recoverableQuotes, reviewMonths },
+    const reviewMonths = [...new Set(coverage.review.filter(entry => !entry.status).map(entry => entry.month))];
+    sendResponse(res, 200, true, { unpaid, totalAmount: total(unpaid), recoverableQuotes, reviewMonths,
+      lineHolds: coverage.review.filter(entry => entry.status) },
       'Unpaid items retrieved');
   } catch (error) {
     console.error('Get unpaid error:', error);
@@ -344,6 +348,13 @@ router.get('/revenue-report', authenticateToken, roleCheck(['admin', 'manager'])
 
     const allAttendances = await Attendance.find(attendanceQuery)
       .populate('student', 'firstName lastName nickname');
+    const pilot = require('../services/linePilot');
+    const pendingMonths = new Set();
+    for (const student of pilot.pilotIds()) {
+      for (const hold of await pilot.holds(student)) {
+        if (hold.status === 'pending') pendingMonths.add(student + ':' + hold.month);
+      }
+    }
 
     // Group attendance by scheduleId
     const attendancesByScheduleId = new Map();
@@ -479,7 +490,8 @@ router.get('/revenue-report', authenticateToken, roleCheck(['admin', 'manager'])
             const key = `${att.student._id.toString()}:${sid}`;
             const payment = paymentByKey.get(key);
             // paymentStatus: 'unpaid' (ยังไม่ทำอะไร) | 'pending' (รอ Manager ยืนยัน) | 'confirmed' (ชำระสำเร็จ)
-            const paymentStatus = payment ? payment.status : 'unpaid';
+            const linePending = pendingMonths.has(att.student._id + ':' + thaiMonth(s.date));
+            const paymentStatus = payment ? payment.status : linePending ? 'pending' : 'unpaid';
             return {
               studentId:    att.student._id,
               name:         att.student.nickname || `${att.student.firstName} ${att.student.lastName}`,
@@ -671,12 +683,12 @@ router.put('/:id/confirm', authenticateToken, roleCheck(['admin', 'manager']), a
   try {
     const { note } = req.body;
 
-    const payment = await Payment.findByIdAndUpdate(
-      req.params.id,
+    const payment = await Payment.findOneAndUpdate(
+      { _id: req.params.id, lineSlipId: { $exists: false } },
       {
         status: 'confirmed',
         confirmedBy: req.user.id,
-        note: note || null
+        updatedAt: new Date(), note: note || null
       },
       { new: true, runValidators: true }
     ).populate('student', 'firstName lastName nickname email')
@@ -707,11 +719,11 @@ router.put('/:id/reject', authenticateToken, roleCheck(['admin', 'manager']), as
   try {
     const { note } = req.body;
 
-    const payment = await Payment.findByIdAndUpdate(
-      req.params.id,
+    const payment = await Payment.findOneAndUpdate(
+      { _id: req.params.id, lineSlipId: { $exists: false } },
       {
         status: 'rejected',
-        note: note || null
+        updatedAt: new Date(), note: note || null
       },
       { new: true, runValidators: true }
     ).populate('student', 'firstName lastName nickname email')
@@ -837,6 +849,9 @@ router.post('/manual-confirm', authenticateToken, roleCheck(['admin', 'manager']
 
     // absent = คลาสปิดแล้ว (นักเรียนขาด) → ยืนยันชำระ "ค่าปรับ" ได้ ไม่ต้องมี attendance
     const isAbsent = schedule.status === 'absent';
+    if ((await require('../services/linePilot').holds(studentId)).some(h => h.month === thaiMonth(schedule.date))) {
+      return sendResponse(res, 409, false, null, 'กรุณาตรวจสอบรายการชำระผ่าน LINE ก่อน');
+    }
 
     if (!isAbsent && !['completed', 'awaiting_confirmation'].includes(schedule.status)) {
       return sendResponse(res, 400, false, null, 'ยังไม่สามารถยืนยันได้: คลาสยังไม่เสร็จสิ้น');
@@ -1187,6 +1202,12 @@ router.post('/kbank/webhook', express.raw({ type: 'application/json' }), async (
       await mongoose.connection.transaction(async session => {
         payment = undefined;
         // The original charge and a matching signed success are valid after QR display expiry.
+        if (require('../services/linePilot').inPilot(charge.student)) {
+          await require('../services/linePilot').serialize([charge.student], session);
+          const coverage = await getPaymentCoverage(charge.student, session, true);
+          if (charge.scheduleIds.some(id => coverage.blocked.has(String(id))) ||
+              await require('../models/LineSlipCheck').exists({ transaction: reference }).session(session)) return;
+        }
         const updated = await PaymentSession.updateOne({ _id: charge._id, status: { $in: settlingStates } }, {
           $set: { status: 'paid', paidAt: paidAt || new Date(), kbankTransactionId: kbankTxnId }
         }, { session });

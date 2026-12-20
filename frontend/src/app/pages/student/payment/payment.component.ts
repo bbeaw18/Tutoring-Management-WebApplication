@@ -1,7 +1,7 @@
-import { Component, OnInit, OnDestroy, Input } from '@angular/core';
+import { Component, HostListener, OnInit, OnDestroy, Input } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { Subject, forkJoin } from 'rxjs';
+import { Subject, forkJoin, interval } from 'rxjs';
 import { takeUntil } from 'rxjs/operators';
 import { AttendanceService } from '../../../services/attendance.service';
 import { PaymentService, RecoverableTuitionQuote, TuitionQuote, TuitionRow } from '../../../services/payment.service';
@@ -23,6 +23,9 @@ export class PaymentComponent implements OnInit, OnDestroy {
   @Input() reminderRound = '';
   @Input() reminderMonth = '';
   recoverableQuotes: RecoverableTuitionQuote[] = [];
+  lineHolds: { month: string; status: string }[] = [];
+  holdLabels: Record<string,string> = { locked: 'กำลังชำระผ่าน LINE', checking: 'กำลังตรวจสลิป',
+    pending: 'รอ Manager ยืนยัน', excess: 'ชำระเกิน กรุณาติดต่อ Manager' };
   reviewMonths: (string | null)[] = [];
   loadError = '';
   private tuition = new Map<string, TuitionRow>();
@@ -71,6 +74,16 @@ export class PaymentComponent implements OnInit, OnDestroy {
   ngOnInit(): void {
     this.selectedMonth = this.monthOf(new Date());
     this.loadHistory(this.lineMode);
+    interval(15000).pipe(takeUntil(this.destroy$)).subscribe(() => {
+      if (this.lineHolds.length && !this.showPaymentModal) this.refreshOnReturn();
+    });
+  }
+
+  @HostListener('document:visibilitychange')
+  refreshOnReturn(): void {
+    if (document.visibilityState === 'visible' && !this.loading && !this.quoteLoading && !this.paymentLoading) {
+      this.loadHistory();
+    }
   }
 
   private monthOf(date: string | Date): string {
@@ -91,6 +104,7 @@ export class PaymentComponent implements OnInit, OnDestroy {
         this.myPayments = payments;
         this.tuition = new Map(tuition.unpaid.map(row => [row.scheduleId, row]));
         this.recoverableQuotes = tuition.recoverableQuotes || [];
+        this.lineHolds = tuition.lineHolds || [];
         this.reviewMonths = tuition.reviewMonths || [];
         if (chooseDueMonth) {
           const historyMonths = this.attendanceHistory.filter(row => row.schedule?.date)
@@ -101,6 +115,11 @@ export class PaymentComponent implements OnInit, OnDestroy {
             : (this.dueMonths.at(-1)?.month || historyMonths.at(-1) || this.selectedMonth);
         }
         this.mergePaymentStatuses();
+        const covered = this.quote?.relatedSchedules;
+        if (this.showPaymentModal && covered?.length && this.attendanceHistory.some(row =>
+          row.paymentStatus === 'paid' && covered.includes(row.schedule?._id || row.schedule))) {
+          this.closePaymentModal();
+        }
         this.loading = false;
       },
       error: () => {
@@ -153,7 +172,7 @@ export class PaymentComponent implements OnInit, OnDestroy {
 
   /** ผสานสถานะ payment เข้ากับ attendanceHistory เพื่อแสดงผล */
   private mergePaymentStatuses(): void {
-    if (!this.attendanceHistory.length || !this.myPayments.length) return;
+    if (!this.attendanceHistory.length) return;
     const paymentByScheduleId = new Map<string, any>();
     const rank = { confirmed: 3, pending: 2, rejected: 1, unpaid: 0 } as any;
     for (const p of this.myPayments) {
@@ -175,6 +194,8 @@ export class PaymentComponent implements OnInit, OnDestroy {
         else if (p.status === 'pending')   paymentStatus = 'pending';
         else if (p.status === 'rejected')  paymentStatus = 'rejected';
       }
+      if (paymentStatus !== 'paid' && a.schedule?.date && this.lineHolds.some(h =>
+          h.month === this.monthOf(a.schedule.date) && h.status === 'pending')) paymentStatus = 'pending';
       return { ...a, paymentStatus, paymentRecord: p || null };
     });
   }

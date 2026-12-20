@@ -44,14 +44,15 @@ async function resolvePaymentCoverage(payments, session = null) {
   });
 }
 
-async function getPaymentCoverage(student, session = null) {
+async function getPaymentCoverage(student, session = null, ignoreLine = false) {
   const payments = await Payment.find({ student, status: { $in: ['pending', 'confirmed'] } })
     .select(paymentCoverageFields)
     .session(session).lean();
   const resolved = await resolvePaymentCoverage(payments, session);
+  const holds = ignoreLine ? [] : await require('./linePilot').holds(student, session);
   return {
     blocked: new Set(resolved.flatMap(entry => entry.scheduleIds.map(String))),
-    review: resolved.filter(entry => entry.review).map(({ payment }) => reviewPayment(payment))
+    review: [...holds, ...resolved.filter(entry => entry.review).map(({ payment }) => reviewPayment(payment))]
   };
 }
 
@@ -90,8 +91,8 @@ async function getTuitionDetails(student, target = {}, session = null) {
   if (target.schedule) filter.schedule = target.schedule;
   if (target.schedules) filter.schedule = { $in: target.schedules };
   const [attendance, coverage] = session
-    ? [await findAttendance(), await getPaymentCoverage(student, session)]
-    : await Promise.all([findAttendance(), getPaymentCoverage(student)]);
+    ? [await findAttendance(), await getPaymentCoverage(student, session, target.ignoreLine)]
+    : await Promise.all([findAttendance(), getPaymentCoverage(student, null, target.ignoreLine)]);
   const schedules = new Map(attendance.filter(row => row.schedule).map(row => [String(row.schedule._id), row.schedule]));
   const unpaid = attendance.flatMap(({ schedule, scannedAt }) => {
     if (!schedule?.course || coverage.blocked.has(String(schedule._id))
@@ -167,6 +168,10 @@ async function claimTuition(student, body) {
       { $inc: { tuitionRevision: 1 } }, { session, timestamps: false });
     if (!active.matchedCount) throw httpError(403, 'บัญชีนี้ไม่สามารถแจ้งโอนได้');
 
+    if (transactionRef && require('./linePilot').inPilot(student)
+        && await require('../models/LineSlipCheck').exists({ transaction: transactionRef }).session(session)) {
+      throw httpError(409, 'รายการโอนนี้อยู่ในระบบแล้ว');
+    }
     const quote = quoteId && await TuitionQuote.findOne({ _id: quoteId, student }).session(session);
     if (quoteId && !quote) throw httpError(404, 'ไม่พบรายการโอนของบัญชีนี้');
     const month = quote ? quote.month : target.month;

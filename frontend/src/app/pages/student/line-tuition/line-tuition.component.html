@@ -1,42 +1,9 @@
-<p *ngIf="error" role="alert">{{ error }}</p>
-<p *ngIf="(!ready || busy) && !error" role="status">กำลังตรวจสอบบัญชี…</p>
-
-<ng-container *ngIf="ready">
-  <section *ngIf="!lineLoggedIn">
-    <h1>ค่าเรียนของฉัน</h1>
-    <button type="button" class="btn btn-primary" (click)="loginLine()">เข้าสู่ระบบ LINE</button>
-  </section>
-  <section *ngIf="lineLoggedIn && !auth.isLoggedIn()">
-    <h1>ค่าเรียนของฉัน</h1>
-    <a class="btn btn-primary" routerLink="/login" [queryParams]="{ returnUrl }">เข้าสู่บัญชี KMS</a>
-  </section>
-  <section *ngIf="lineLoggedIn && auth.isLoggedIn() && auth.getUserRole() !== 'student'">
-    <p>กรุณาใช้บัญชีนักเรียนเพื่อเปิดค่าเรียน</p>
-    <button type="button" class="btn btn-secondary" (click)="auth.logout()">ออกจากบัญชี KMS</button>
-  </section>
-
-  <app-terms-agreement *ngIf="lineLoggedIn && termsDoc as doc"
-    [doc]="doc" [submitting]="submittingTerms" (accepted)="acceptTerms()"
-    (declined)="auth.logout()">
-  </app-terms-agreement>
-
-  <ng-container *ngIf="!termsDoc && auth.getCurrentUser() && connection as link">
-    <section *ngIf="!link.linked">
-      <h1>ผูกบัญชีเพื่อดูค่าเรียน</h1>
-      <p>บัญชี KMS ของ <strong>{{ studentName }}</strong></p>
-      <label><input type="checkbox" [(ngModel)]="optedIn"> รับแจ้งเตือนค่าเรียนทาง LINE</label>
-      <div class="actions">
-        <button type="button" class="btn btn-primary" (click)="save()" [disabled]="busy">ยืนยันการผูกบัญชี</button>
-        <button type="button" class="btn btn-secondary" (click)="auth.logout()" [disabled]="busy">เปลี่ยนบัญชี KMS</button>
-      </div>
-    </section>
-
-    <section *ngIf="link.linked && !link.matches">
-      <p>บัญชี KMS นี้ผูกกับ LINE อีกบัญชีอยู่</p>
-      <button type="button" class="btn btn-secondary" (click)="unlink()" [disabled]="busy">ยกเลิกการผูกเดิม</button>
-    </section>
-
-    <ng-container *ngIf="link.matches">
+@if (showBills) {
+  <div class="bills">
+    @if (error) { <p role="alert">{{ error }}</p> }
+    @if (busy) { <p role="status">กำลังตรวจสอบบัญชี…</p> }
+    <app-family-bill *ngIf="family?.guardian && family as view" [view]="view" [token]="token" [month]="reminderMonth"></app-family-bill>
+    @if (!family?.guardian && connection; as link) {
       <section>
         <details>
           <summary>การเชื่อมต่อ LINE ของ {{ studentName }}</summary>
@@ -45,11 +12,129 @@
           <div class="actions">
             <button type="button" class="btn btn-primary" (click)="save()"
               [disabled]="busy || optedIn === link.optedIn">บันทึกการแจ้งเตือน</button>
-            <button type="button" class="btn btn-secondary" (click)="unlink()" [disabled]="busy">ยกเลิกการผูก</button>
           </div>
+          <ng-container *ngTemplateOutlet="accountActions"></ng-container>
         </details>
       </section>
-      <app-payment [lineMode]="true" [reminderRound]="reminderRound" [reminderMonth]="reminderMonth"></app-payment>
-    </ng-container>
-  </ng-container>
-</ng-container>
+      <app-family-bill *ngIf="familyEnabled && family as view" [view]="view" [token]="token" [month]="reminderMonth"></app-family-bill>
+      <app-payment *ngIf="!familyEnabled" [lineMode]="true" [reminderRound]="reminderRound" [reminderMonth]="reminderMonth"></app-payment>
+    }
+  </div>
+} @else {
+  <main class="link-stage">
+    <div class="link-page">
+      <div class="brand"><svg viewBox="0 0 36 30" aria-hidden="true" fill="currentColor"><path d="M1 10 18 2l17 8-17 8zM7 15.3l11 5 11-5v7q-11 7-22 0z"/><path d="M33 11v10" stroke="#f9a8d4" stroke-width="2"/><circle cx="33" cy="22" r="2.5" fill="#f9a8d4"/></svg>Know More Sci</div>
+      <svg class="art" viewBox="0 0 220 112" fill="none" aria-hidden="true">
+        <ellipse cx="110" cy="57" rx="90" ry="35" transform="rotate(-12 110 57)" stroke="#c6d6f2" stroke-dasharray="4 5"/>
+        <path d="m35 19 2 7 7 2-7 2-2 7-2-7-7-2 7-2zM171 87l2 6 6 2-6 2-2 6-2-6-6-2 6-2z" fill="#e85894"/>
+        <circle cx="186" cy="26" r="3.5" fill="#7da5eb"/><circle cx="57" cy="94" r="3" fill="#7da5eb"/>
+        @if (linkedNow) {
+          <circle cx="110" cy="56" r="47" fill="#d9f8ec"/><circle cx="110" cy="56" r="36" fill="#08855b"/>
+          <path d="m94 56 11 11 22-23" stroke="white" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+        } @else {
+          <g transform="rotate(-9 73 53)">
+            <rect x="39" y="20" width="68" height="68" rx="21" fill="#1e3f80"/>
+            <path fill="white" d="m48 48 25-11 25 11-25 11zm9 8 16 7 16-7v10q-16 10-32 0z"/>
+            <path stroke="#ffa4ce" stroke-width="3" d="M95 49v14"/><circle fill="#ffa4ce" cx="95" cy="63" r="3"/>
+          </g>
+          <g transform="rotate(9 147 57)">
+            <rect x="113" y="24" width="68" height="68" rx="21" fill="#06c755"/>
+            <path fill="white" d="M147 37c-14 0-25 9-25 20 0 10 9 18 21 20 4 0-1 8 3 7 9-4 26-16 26-27 0-11-11-20-25-20"/>
+            <path stroke="#06c755" stroke-width="3.1" stroke-linecap="round" stroke-linejoin="round" d="M131 52v10h6m4-10v10m5 0V52l8 10V52m10 0h-6v10h6m-6-5h5"/>
+          </g>
+          <circle cx="110" cy="62" r="17" fill="white" stroke="#d6e1f5"/>
+          <path d="m107 60 4-4a5 5 0 0 1 7 7l-3 3m-2-2-4 4a5 5 0 0 1-7-7l3-3m2 7 6-6" stroke="#1e3f80" stroke-width="2.4" stroke-linecap="round"/>
+        }
+      </svg>
+      @if (error) { <p role="alert">{{ error }}</p> }
+      @if (!ready) {
+        @if (error) {
+          <button class="primary" (click)="retry()">ลองอีกครั้ง</button>
+          @if (canClose) { <button class="secondary" (click)="close()">ปิดและกลับไปที่ LINE</button> }
+        } @else { <p class="lead" role="status">กำลังตรวจสอบบัญชี…</p> }
+      } @else if (!lineLoggedIn) {
+        <h1>{{ invite ? 'ยืนยันบัญชี LINE' : 'เชื่อมบัญชีกับ LINE' }}</h1>
+        <p class="lead">เข้าสู่ระบบ LINE เพื่อยืนยันบัญชีที่ต้องการใช้</p>
+        <button class="primary" (click)="loginLine()">เข้าสู่ระบบ LINE</button>
+      } @else if (linkedNow) {
+        <h1 role="heading" aria-live="polite">เชื่อมต่อบัญชีสำเร็จแล้ว</h1>
+        @if (preview) {
+          @if (preview.manager) {
+            <p class="lead">เปิดรับแจ้งเตือนสำหรับผู้จัดการแล้ว</p>
+          } @else {
+            <p class="lead">คุณจะได้รับแจ้งเตือนค่าเรียนของ<br><strong>{{ preview.name }}</strong> ในแชท LINE นี้</p>
+          }
+        } @else {
+          <p class="lead">บัญชี KMS ของ <strong>{{ studentName }}</strong><br>เชื่อมกับ LINE นี้แล้ว</p>
+        }
+        @if (connection?.optedIn) {
+          <p class="notice">{{ connection?.friend ? 'คุณจะได้รับแจ้งเตือนค่าเรียนในแชทนี้' : 'เพิ่มเพื่อนหรือปลดบล็อก LINE ของสถาบันเพื่อรับแจ้งเตือนค่าเรียน' }}</p>
+        }
+        @if (canClose) {
+          <button class="primary" (click)="close()" [disabled]="busy">ปิดและกลับไปที่ LINE</button>
+          @if (closeAttempted) { <p class="foot" role="status">ถ้าหน้านี้ยังเปิดอยู่ แตะ × เพื่อปิดได้เลย</p> }
+        } @else {
+          <p class="foot">ปิดแท็บนี้แล้วกลับไปที่ LINE ได้เลย</p>
+        }
+        @if (preview) {
+          <p class="foot">หากต้องการยกเลิกการเชื่อมต่อ กรุณาติดต่อสถาบัน</p>
+        } @else {
+          <ng-container *ngTemplateOutlet="accountActions"></ng-container>
+        }
+      } @else if (preview) {
+        <h1>{{ preview.manager ? 'แจ้งเตือนผู้จัดการ' : 'เชื่อม LINE ผู้ปกครอง' }}</h1>
+        <p class="lead">{{ preview.manager ? 'ตรวจสอบชื่อก่อนเปิดรับแจ้งเตือน' : 'ตรวจสอบชื่อนักเรียนก่อนรับแจ้งเตือนค่าเรียนผ่าน LINE นี้' }}</p>
+        <div class="student">
+          <span aria-hidden="true">{{ preview.name.slice(0, 1) }}</span>
+          <div><small>{{ preview.manager ? 'ผู้จัดการ' : 'นักเรียนในความดูแล' }}</small><strong>{{ preview.name }}</strong></div>
+        </div>
+        <p class="foot">กรุณาเพิ่มเพื่อน LINE ของสถาบันก่อนยืนยัน</p>
+        <button class="primary" (click)="loadFamily(true)" [disabled]="busy">
+          {{ busy ? 'กำลังเชื่อมต่อ…' : preview.manager ? 'ยืนยันรับแจ้งเตือน' : 'ยืนยันการเป็นผู้ปกครอง' }}
+        </button>
+        @if (canClose) {
+          <button class="secondary" (click)="close()" [disabled]="busy">ยกเลิกและกลับไปที่ LINE</button>
+        }
+        @if (!canClose || closeAttempted) { <p class="foot">หากชื่อไม่ถูกต้อง ปิดหน้านี้แล้วติดต่อสถาบันได้เลย</p> }
+      } @else if (!auth.isLoggedIn()) {
+        @if (sessionNotice) { <p class="notice" role="status">{{ sessionNotice }}</p> }
+        <app-line-login [lineQuery]="lineQuery" (authenticated)="onAuthenticated()"></app-line-login>
+      } @else if (auth.getUserRole() !== 'student') {
+        <h1>ใช้บัญชีนักเรียน KMS</h1>
+        <p class="lead">บัญชีที่เข้าสู่ระบบอยู่เป็นบัญชีบุคลากร<br>กรุณาเปลี่ยนเป็นบัญชีนักเรียนเพื่อเชื่อมต่อ</p>
+        <button class="primary" (click)="logout()">ออกจากระบบ KMS</button>
+      } @else if (termsDoc) {
+        <app-terms-agreement [doc]="termsDoc" [submitting]="submittingTerms"
+          (accepted)="acceptTerms()" (declined)="logout()"></app-terms-agreement>
+      } @else if (!connection) {
+        @if (busy) { <p class="lead" role="status">กำลังตรวจสอบบัญชี…</p> }
+        @else {
+          <button class="primary" (click)="onAuthenticated()">ลองอีกครั้ง</button>
+          <button class="secondary" (click)="logout()">ออกจากระบบ KMS</button>
+        }
+      } @else if (!connection.linked) {
+        <h1>ยืนยันบัญชีนักเรียน</h1>
+        <p class="lead">ตรวจสอบชื่อก่อนผูกบัญชีนี้กับ LINE ของคุณ</p>
+        <div class="student">
+          <span aria-hidden="true">{{ studentName.slice(0, 1) }}</span>
+          <div><strong>{{ studentName }}</strong><small>{{ auth.getCurrentUser()?.email }}</small></div>
+        </div>
+        <label class="opt-in"><input type="checkbox" [(ngModel)]="optedIn" [disabled]="busy">รับแจ้งเตือนค่าเรียนทาง LINE</label>
+        <button class="primary" (click)="save()" [disabled]="busy">{{ busy ? 'กำลังเชื่อมต่อ…' : 'ยืนยันการผูกบัญชี' }}</button>
+        <button class="secondary" (click)="logout()" [disabled]="busy">ออกจากระบบ KMS</button>
+      } @else {
+        <h1>บัญชีนี้เชื่อมกับ LINE อื่นอยู่</h1>
+        <p class="lead">หากต้องการใช้ LINE นี้ กรุณายกเลิกการผูกเดิมของ {{ studentName }} ก่อน</p>
+        <button class="primary" (click)="logout()" [disabled]="busy">ออกจากระบบ KMS</button>
+        <button class="secondary" (click)="unlink()" [disabled]="busy">ยกเลิกการผูกเดิม</button>
+      }
+    </div>
+  </main>
+}
+
+<ng-template #accountActions>
+  <div class="account-actions">
+    <button type="button" (click)="logout()" [disabled]="busy">ออกจากระบบ KMS</button>
+    <button type="button" class="unlink" (click)="unlink()" [disabled]="busy">ยกเลิกการผูก LINE</button>
+  </div>
+</ng-template>

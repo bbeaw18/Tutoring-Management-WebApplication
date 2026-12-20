@@ -177,6 +177,7 @@
           </div>
         </div>
 
+        <app-line-family *ngIf="familyEnabled && user.role === 'student'" [enabled]="true" [student]="user.id || user._id || ''" [name]="user.firstName"></app-line-family>
         <div class="sl-card-actions" *ngIf="canApproveTeacher(user) || canChangeRole(user) || (currentUser?.role === 'admin' && user.id !== currentUser?.id)">
           <button *ngIf="canApproveTeacher(user)"
                   class="btn btn-sm btn-approve"
@@ -253,6 +254,7 @@
               </span>
             </td>
             <td class="actions">
+              <app-line-family *ngIf="familyEnabled && user.role === 'student'" [enabled]="true" [student]="user.id || user._id || ''" [name]="user.firstName"></app-line-family>
               <!-- Approve teacher registration -->
               <button
                 *ngIf="canApproveTeacher(user)"

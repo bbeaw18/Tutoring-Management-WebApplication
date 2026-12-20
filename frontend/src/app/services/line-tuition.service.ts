@@ -27,7 +27,7 @@ export class LineTuitionService {
   constructor(private http: HttpClient) {}
 
   config() {
-    return this.http.get<IApiResponse<{ liffId: string | null }>>(`${this.url}/config`)
+    return this.http.get<IApiResponse<{ liffId: string | null; family?: boolean }>>(`${this.url}/config`)
       .pipe(map(response => response.data));
   }
 
@@ -43,6 +43,16 @@ export class LineTuitionService {
 
   unlink() {
     return this.http.delete(`${this.url}/connection`);
+  }
+
+  family<T>(body: object, path = '') {
+    return this.http.post<IApiResponse<T>>(this.url + '/family' + path, body)
+      .pipe(map(response => response.data));
+  }
+
+  readFamily<T>(path: string) {
+    return this.http.get<IApiResponse<T>>(this.url + '/family/' + path)
+      .pipe(map(response => response.data));
   }
 
   preview() {

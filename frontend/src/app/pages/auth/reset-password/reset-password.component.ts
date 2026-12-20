@@ -20,6 +20,7 @@ function matchPasswords(group: AbstractControl): ValidationErrors | null {
   styleUrls: ['../auth-simple.css']
 })
 export class ResetPasswordComponent implements OnInit, OnDestroy {
+  readonly lineQuery = history.state?.lineQuery;
   form: FormGroup;
   loading = false;
   submitted = false;
@@ -69,6 +70,10 @@ export class ResetPasswordComponent implements OnInit, OnDestroy {
           this.loading = false;
           this.form.disable();
           timer(1800).pipe(takeUntil(this.destroy$)).subscribe(() => {
+            if (this.lineQuery) {
+              this.router.navigate(['/line/tuition'], { replaceUrl: true, queryParams: this.lineQuery });
+              return;
+            }
             this.router.navigate(['/login'], {
               replaceUrl: true,
               queryParams: { message: 'ตั้งรหัสผ่านใหม่สำเร็จ กรุณาเข้าสู่ระบบด้วยรหัสผ่านใหม่' }

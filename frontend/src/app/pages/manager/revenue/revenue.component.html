@@ -3,6 +3,7 @@
     <h1>รายรับ/รายจ่าย</h1>
     <p>สรุปรายรับ-รายจ่ายของสถาบันต่อเดือน</p>
   </div>
+  <app-line-family mode="reviews" (reviewed)="loadReport()"></app-line-family>
   <app-line-review (reviewed)="loadReport()"></app-line-review>
 
   <!-- ── Skeleton placeholder (replaces app-loading) ── -->

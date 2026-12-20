@@ -14,6 +14,7 @@ export interface TuitionRow {
 
 export interface TuitionQuote {
   quoteId: string;
+  relatedSchedules?: string[];
   amount: number;
   currentAmount: number;
   stale: boolean;
@@ -156,6 +157,7 @@ export class PaymentService {
       unpaid: TuitionRow[];
       totalAmount: number;
       recoverableQuotes: RecoverableTuitionQuote[];
+      lineHolds?: { month: string; status: string }[];
       reviewMonths: (string | null)[];
     }>>(`${this.apiUrl}/unpaid`).pipe(map(res => res.data));
   }

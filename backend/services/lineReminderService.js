@@ -4,6 +4,9 @@ const LineConnection = require('../models/LineConnection');
 const User = require('../models/User');
 const { LineReminderRun, LineReminderDelivery } = require('../models/LineReminder');
 const { getOverdueTuition, thaiMonth } = require('./tuitionService');
+const { pilotStudent, reminderMessages } = require('./lineBillService');
+const { inPilot } = require('./linePilot');
+const { guardianReminders } = require('./lineNotices');
 
 const leaseMs = 2 * 60_000;
 const retryDelayMs = 5 * 60_000;
@@ -49,18 +52,10 @@ async function previewReminders(now = new Date()) {
   };
 }
 
-async function push({ recipient, retryKey, uri }) {
+async function push({ recipient, retryKey }, messages) {
   const response = await axios.post('https://api.line.me/v2/bot/message/push', {
     to: recipient,
-    messages: [{
-      type: 'template',
-      altText: 'มีค่าเรียนค้างชำระ กรุณาเปิด KMS เพื่อตรวจสอบ',
-      template: {
-        type: 'buttons',
-        text: 'มีค่าเรียนค้างชำระ กรุณาตรวจสอบยอดและ QR ใน KMS',
-        actions: [{ type: 'uri', label: 'ดูยอดและ QR ชำระเงิน', uri }]
-      }
-    }]
+    messages
   }, {
     timeout: 8000,
     headers: {
@@ -74,6 +69,8 @@ async function push({ recipient, retryKey, uri }) {
 
 async function runLineReminders(now = new Date()) {
   if (process.env.LINE_REMINDERS_ENABLED !== 'true' || !reminderWindow(now)) return;
+  const pilot = process.env.LINE_SLIP_TEST_ENABLED === 'true';
+  if (pilot && !pilotStudent()) return;
   if (!process.env.LINE_MESSAGING_CHANNEL_ACCESS_TOKEN || !process.env.LINE_TUITION_URL?.startsWith('https://')) {
     throw new Error('LINE reminder configuration is incomplete');
   }
@@ -92,12 +89,14 @@ async function runLineReminders(now = new Date()) {
   }
   const lease = { _id: round, owner };
   try {
+    if (pilot) await guardianReminders(round);
     const [linked, retrying] = await Promise.all([
       LineConnection.distinct('student', eligible),
       LineReminderDelivery.distinct('student', { round, status: 'retry' })
     ]);
     const students = new Set([...linked, ...retrying].map(String));
     for (const student of students) {
+      if (pilot && !inPilot(student)) continue;
       const id = `${round}:${student}`;
       const entry = await LineReminderDelivery.findById(id).lean();
       if (entry && (entry.status !== 'retry' || entry.nextAttemptAt > new Date())) continue;
@@ -130,7 +129,12 @@ async function runLineReminders(now = new Date()) {
       }, { new: true, upsert: true, setDefaultsOnInsert: false });
       let response;
       try {
-        response = await push(delivery);
+        const messages = await reminderMessages(delivery, pilot, months);
+        if (!messages) {
+          await LineReminderDelivery.updateOne({ _id: id }, { $set: { status: 'skipped', reason: 'bill_changed' } });
+          continue;
+        }
+        response = await push(delivery, messages);
       } catch {
         await LineReminderDelivery.updateOne({ _id: id }, { $set: { reason: 'network_error' } });
         continue;

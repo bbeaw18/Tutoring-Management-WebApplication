@@ -14,6 +14,7 @@ import { AuthService } from '../../../services/auth.service';
   styleUrls: ['../auth-simple.css']
 })
 export class ForgotPasswordComponent implements OnDestroy {
+  readonly lineQuery = history.state?.lineQuery;
   form: FormGroup;
   otpForm: FormGroup;
   requestedEmail = '';
@@ -69,7 +70,7 @@ export class ForgotPasswordComponent implements OnDestroy {
     this.auth.verifyResetOtp(this.requestedEmail, this.otpForm.value.code).pipe(takeUntil(this.destroy$)).subscribe({
       next: ({ token }) => {
         this.loading = false;
-        this.router.navigate(['/reset-password'], { state: { resetToken: token }, replaceUrl: true });
+        this.router.navigate(['/reset-password'], { state: { resetToken: token, lineQuery: this.lineQuery }, replaceUrl: true });
       },
       error: err => {
         this.loading = false;

@@ -1,0 +1,59 @@
+@if (step === 'login') {
+  <h1>เชื่อมบัญชีกับ LINE</h1>
+  <p class="lead">เข้าสู่ระบบด้วยบัญชีนักเรียน KMS<br>เพื่อดูค่าเรียนและรับแจ้งเตือนในแชท</p>
+  <form [formGroup]="credentials" (ngSubmit)="login()" novalidate>
+    <label for="email">อีเมลนักเรียน</label>
+    <div class="field">
+      <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="2.5" y="4.5" width="19" height="15" rx="3"/><path d="m4 7 8 6 8-6"/></svg>
+      <input id="email" type="email" autocomplete="username" inputmode="email" autocapitalize="none"
+        placeholder="student@example.com" formControlName="email" [readonly]="busy"
+        [attr.aria-invalid]="credentials.controls.email.touched && credentials.controls.email.invalid">
+    </div>
+    @if (credentials.controls.email.touched && credentials.controls.email.invalid) {
+      <p class="hint" role="alert">กรุณากรอกอีเมลให้ถูกต้อง</p>
+    }
+    <div class="password-label">
+      <label for="password">รหัสผ่าน</label>
+      <a routerLink="/forgot-password" [state]="{ lineQuery }">ลืมรหัสผ่าน?</a>
+    </div>
+    <div class="field">
+      <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="11" rx="3"/><path d="M7 10V7a5 5 0 0 1 10 0v3m-5 4v3"/></svg>
+      <input id="password" [type]="reveal ? 'text' : 'password'" autocomplete="current-password"
+        placeholder="รหัสผ่าน KMS" formControlName="password" [readonly]="busy"
+        [attr.aria-invalid]="credentials.controls.password.touched && credentials.controls.password.invalid">
+      <button type="button" class="eye" (click)="reveal = !reveal" [attr.aria-label]="reveal ? 'ซ่อนรหัสผ่าน' : 'แสดงรหัสผ่าน'">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12Q12-4 22 12 12 28 2 12Z"/><circle cx="12" cy="12" r="3.4"/>
+          @if (reveal) { <path d="M3 3l18 18"/> }
+        </svg>
+      </button>
+    </div>
+    @if (credentials.controls.password.touched && credentials.controls.password.invalid) {
+      <p class="hint" role="alert">กรุณากรอกรหัสผ่าน</p>
+    }
+    @if (error) { <p role="alert">{{ error }}</p> }
+    <button class="primary" type="submit" [disabled]="busy">
+      {{ busy ? 'กำลังเข้าสู่ระบบ…' : 'เข้าสู่ระบบ' }}
+      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></svg>
+    </button>
+  </form>
+  <p class="foot">ตรวจสอบชื่อและยืนยันการเชื่อมต่อในขั้นตอนถัดไป</p>
+} @else {
+  <h1>ยืนยันตัวตน</h1>
+  <form (submit)="$event.preventDefault(); verify()" novalidate>
+    @if (step === 'otp') {
+      <label class="lead" for="otp">กรอกรหัส 6 หลักจาก Google Authenticator</label>
+      <input id="otp" class="code" [formControl]="otp" inputmode="numeric" autocomplete="one-time-code" maxlength="6" [readonly]="busy">
+    } @else {
+      <label class="lead" for="password-again">กรอกรหัสผ่าน KMS อีกครั้งเพื่อยืนยันตัวตน</label>
+      <input id="password-again" class="again" type="password" [formControl]="passwordAgain" autocomplete="off" [readonly]="busy">
+    }
+    @if (error) { <p role="alert">{{ error }}</p> }
+    <button class="primary" type="submit" [disabled]="busy">
+      {{ busy ? 'กำลังตรวจสอบ…' : step === 'otp' ? 'ยืนยันรหัส' : 'ยืนยันรหัสผ่าน' }}
+    </button>
+    <button class="secondary" type="button" [disabled]="busy" (click)="changeStep(step === 'otp' ? 'password' : 'otp')">
+      {{ step === 'otp' ? 'ยืนยันด้วยรหัสผ่านแทน' : 'ใช้ Google Authenticator แทน' }}
+    </button>
+    <button class="secondary muted" type="button" [disabled]="busy" (click)="changeStep('login')">กลับไปเข้าสู่ระบบ</button>
+  </form>
+}

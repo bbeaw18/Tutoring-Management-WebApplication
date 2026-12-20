@@ -81,15 +81,19 @@ export class AuthService {
     );
   }
 
-  logout(): void {
-    if (this._isLoggingOut) return;   // ป้องกัน concurrent 401 ทำให้ logout ซ้ำ
-    this._isLoggingOut = true;
+  clearSession(): void {
     localStorage.removeItem('token');
     // ลบ tempUserId เฉพาะตอนที่ logout จริง ๆ (มี token อยู่ก่อน)
     // ถ้าไม่มี token แสดงว่า logout ไปแล้ว และอาจกำลังอยู่ใน OTP flow
     // → ไม่ควรลบ tempUserId ทิ้ง
     localStorage.removeItem('tempUserId');
     this.currentUserSubject.next(null);
+  }
+
+  logout(): void {
+    if (this._isLoggingOut) return;   // ป้องกัน concurrent 401 ทำให้ logout ซ้ำ
+    this._isLoggingOut = true;
+    this.clearSession();
     // Safety: reset flag หลัง 3 วินาที กรณี navigation พังกลางคัน
     const safetyTimer = setTimeout(() => { this._isLoggingOut = false; }, 3000);
     this.router.navigate(['/login']).then(() => {

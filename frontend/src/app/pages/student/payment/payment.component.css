@@ -459,8 +459,8 @@
 
 /* Bank info card */
 .bank-card {
-  background: linear-gradient(135deg, #fef3c7 0%, #fffbeb 100%);
-  border: 2px solid #fcd34d;
+  background: var(--gray-50);
+  border: 1px solid var(--gray-200);
   border-radius: 14px;
   padding: 16px;
   margin: 14px 0;
@@ -470,18 +470,19 @@
   justify-content: space-between;
   align-items: center;
   padding: 8px 0;
-  border-bottom: 1px dashed rgba(245, 158, 11, 0.3);
+  border-bottom: 1px dashed var(--gray-300);
   gap: 10px;
 }
 .bank-row:last-child { border-bottom: none; }
 .bank-label {
   font-size: 12px;
   font-weight: 700;
-  color: #92400e;
+  color: var(--gray-600);
   letter-spacing: 0.04em;
   flex-shrink: 0;
 }
 .bank-value {
+  overflow-wrap: anywhere;
   font-size: 14px;
   font-weight: 700;
   color: #1f2937;
@@ -491,16 +492,19 @@
 .bank-account-number {
   font-size: 18px;
   font-weight: 800;
-  color: #b45309;
+  color: var(--brand-700);
   font-variant-numeric: tabular-nums;
   letter-spacing: 0.5px;
 }
 .bank-value-with-action {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   align-items: center;
   gap: 8px;
 }
 .btn-copy {
+  min-height: 44px;
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -693,6 +697,9 @@
   to   { opacity: 1; transform: translateY(0); }
 }
 .tuition-qr {
+  color: var(--brand-700);
+  border-block: 1px dashed var(--brand-100);
+  margin-bottom: 1rem;
   display: grid;
   justify-items: center;
   gap: 0.35rem;
@@ -712,9 +719,26 @@
 .tuition-qr a, .tuition-months button {
   min-height: 44px;
 }
+.tuition-qr small { color: var(--gray-600); }
 .tuition-qr a {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
+  gap: .5rem;
+  font-weight: 600;
+  border-radius: .8rem;
+  background: var(--brand-500);
+  color: var(--gray-0);
+  width: min(100%, 16rem);
+  text-decoration: none;
+}
+.tuition-qr a svg { width: 1.2rem; height: 1.2rem; }
+.tuition-qr a:hover, .tuition-qr a:active { background: var(--brand-700); }
+.tuition-qr a:focus-visible { outline: 3px solid var(--accent-600); outline-offset: 3px; }
+@media (max-width: 390px) {
+  .modal-card.bank-modal { padding-inline: .9rem; }
+  .bank-card { padding: .8rem; }
+  .bank-account-number { font-size: 1rem; }
 }
 .tuition-months {
   display: flex;

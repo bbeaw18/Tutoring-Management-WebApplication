@@ -1,3 +1,5 @@
+import { LineFamilyComponent } from '../line-family.component';
+import { LineTuitionService } from '../../../services/line-tuition.service';
 import { Component, OnInit, OnDestroy, CUSTOM_ELEMENTS_SCHEMA, AfterViewInit, ViewChild, ElementRef, NgZone } from '@angular/core';
 import { gsap } from 'gsap';
 import { RouterModule } from '@angular/router';
@@ -16,7 +18,7 @@ import { getPaymentChannelLabel } from '../../../shared/constants/payment-channe
 @Component({
   selector: 'app-staff-list',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule, FormsModule, RouterModule, LoadingComponent, DisplayNamePipe],
+  imports: [LineFamilyComponent, CommonModule, ReactiveFormsModule, FormsModule, RouterModule, LoadingComponent, DisplayNamePipe],
   schemas: [CUSTOM_ELEMENTS_SCHEMA],
   templateUrl: './staff-list.component.html',
   styleUrls: ['./staff-list.component.css']
@@ -56,6 +58,7 @@ export class StaffListComponent implements OnInit, OnDestroy, AfterViewInit {
   private userSub!: Subscription;
 
   constructor(
+    private line: LineTuitionService,
     private userService: UserService,
     private formBuilder: FormBuilder,
     private authService: AuthService,
@@ -63,7 +66,11 @@ export class StaffListComponent implements OnInit, OnDestroy, AfterViewInit {
     private ngZone: NgZone
   ) {}
 
+  familyEnabled = false;
   ngOnInit(): void {
+    this.line.config().pipe(takeUntil(this.destroy$)).subscribe({
+      next: cfg => this.familyEnabled = !!cfg.family, error: () => {}
+    });
     // Subscribe so currentUser stays up-to-date even after async loadStoredUser() resolves
     this.userSub = this.authService.currentUser$.subscribe(u => this.currentUser = u);
     this.initializeForm();

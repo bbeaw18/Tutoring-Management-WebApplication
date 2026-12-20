@@ -1,3 +1,4 @@
+import { LineFamilyComponent } from '../line-family.component';
 import { Component, OnInit, OnDestroy, AfterViewInit, ElementRef, ViewChild, NgZone } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -56,7 +57,7 @@ interface PieSlice {
 @Component({
   selector: 'app-revenue',
   standalone: true,
-  imports: [CommonModule, FormsModule, LoadingComponent, MonthPickerComponent, DisplayNamePipe, CountUpDirective, LineReviewComponent],
+  imports: [LineFamilyComponent, CommonModule, FormsModule, LoadingComponent, MonthPickerComponent, DisplayNamePipe, CountUpDirective, LineReviewComponent],
   schemas: [CUSTOM_ELEMENTS_SCHEMA],
   templateUrl: './revenue.component.html',
   styleUrls: ['./revenue.component.css']

@@ -353,7 +353,13 @@ test('LINE tuition HTTP flow, MongoDB transactions and reminder worker', {
     await Promise.all([runLineReminders(due), runLineReminders(due)]);
     assert.equal(pushes.length, 1);
     assert.equal(pushes[0].to, ids[4]);
-    const reminderLink = new URL(pushes[0].body.messages[0].template.actions[0].uri);
+    const [bill] = pushes[0].body.messages;
+    assert.equal(bill.type, 'flex');
+    assert.match(JSON.stringify(bill.contents.body), /ธันวาคม 2569/);
+    assert.match(JSON.stringify(bill.contents.body), /5 มกราคม 2570/);
+    assert.match(JSON.stringify(bill.contents.body), /แจ้งว่าโอนแล้ว/);
+    assert.equal(bill.contents.footer.contents[0].action.label, 'ชำระเงิน');
+    const reminderLink = new URL(bill.contents.footer.contents[0].action.uri);
     assert.equal(reminderLink.searchParams.get('tuitionRound'), '2027-01');
     assert.equal(reminderLink.searchParams.get('tuitionMonth'), '2026-12');
     assert.equal(accepted.size, 1);
@@ -558,7 +564,8 @@ test('LINE tuition HTTP flow, MongoDB transactions and reminder worker', {
           contentType: 'application/javascript',
           body: `window.liff = {
             init: async () => {}, isLoggedIn: () => true, getIDToken: () => 'id-${lineId}',
-            getAccessToken: () => 'access-${lineId}'
+            getAccessToken: () => 'access-${lineId}', isInClient: () => true,
+            closeWindow: () => { window.lineClosed = true; }
           };`
         }));
       }
@@ -572,17 +579,64 @@ test('LINE tuition HTTP flow, MongoDB transactions and reminder worker', {
       page.setDefaultTimeout(12000);
       const reminderPath = '/line/tuition?tuitionRound=2026-12&tuitionMonth=2026-11';
       await page.goto(base + reminderPath);
-      await page.getByRole('link', { name: 'เข้าสู่บัญชี KMS' }).click();
+      await page.getByRole('heading', { name: 'เชื่อมบัญชีกับ LINE' }).waitFor();
+      for (const width of [320, 360, 390]) {
+        await page.setViewportSize({ width, height: 780 });
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+        assert.ok((await page.locator('button[type="submit"]').boundingBox()).height >= 44);
+      }
+      await page.getByRole('link', { name: 'ลืมรหัสผ่าน?' }).click();
+      await page.getByRole('link', { name: 'เข้าสู่ระบบ', exact: true }).click();
+      await page.waitForURL('**' + reminderPath);
       await page.locator('#email').fill(student.email);
-      await page.locator('#password').fill(password);
+      await page.locator('#password').fill('not-a-valid-password');
       await page.locator('button[type="submit"]').click();
-      const user = await User.findById(student._id).select('+totpSecret');
-      await page.locator('#otp').fill(speakeasy.totp({ secret: user.totpSecret, encoding: 'base32' }));
+      await page.getByText('อีเมลหรือรหัสผ่านไม่ถูกต้อง').waitFor();
+      async function signInStudent() {
+        await page.locator('#email').fill(student.email);
+        await page.locator('#password').fill(password);
+        await page.locator('button[type="submit"]').click();
+        const user = await User.findById(student._id).select('+totpSecret');
+        await page.locator('#otp').fill(speakeasy.totp({ secret: user.totpSecret, encoding: 'base32' }));
+        await page.getByRole('button', { name: 'ยืนยันรหัส', exact: true }).click();
+      }
+      const logout = page.getByRole('button', { name: 'ออกจากระบบ KMS', exact: true });
+      const unlink = page.getByRole('button', { name: 'ยกเลิกการผูก LINE', exact: true });
+      async function checkSignedOut() {
+        await page.locator('#email').waitFor();
+        assert.equal(await page.locator('#email').inputValue(), '');
+        assert.equal(await page.evaluate(() => localStorage.getItem('token') || localStorage.getItem('tempUserId')), null);
+        assert.equal(await page.locator('app-payment, app-family-bill, .student').count(), 0);
+        assert.equal(new URL(page.url()).pathname, '/line/tuition');
+      }
+      await signInStudent();
       await page.locator('.terms-body').evaluate(el => { el.scrollTop = el.scrollHeight; });
       await page.locator('input[name="agree"]').check();
       await page.getByRole('button', { name: 'รับทราบและยอมรับข้อตกลง' }).click();
-      await page.getByRole('checkbox', { name: /รับแจ้งเตือนค่าเรียน/ }).check();
+      const notifications = page.getByRole('checkbox', { name: /รับแจ้งเตือนค่าเรียน/ });
+      await notifications.waitFor();
+      await logout.click();
+      await checkSignedOut();
+      assert.equal(await LineConnection.countDocuments({ student: student._id }), 0);
+      await signInStudent();
+      assert.equal(await notifications.isChecked(), false);
+      await notifications.check();
+      assert.notEqual(await notifications.evaluate(el => getComputedStyle(el).appearance), 'none');
       await page.getByRole('button', { name: 'ยืนยันการผูกบัญชี' }).click();
+      await page.getByRole('heading', { name: 'เชื่อมต่อบัญชีสำเร็จแล้ว' }).waitFor();
+      assert.equal(await page.locator('app-payment, app-family-bill, #password').count(), 0);
+      assert.equal((await LineConnection.findById(ids[0])).optedIn, true);
+      await page.getByRole('button', { name: 'ปิดและกลับไปที่ LINE' }).click();
+      assert.equal(await page.evaluate(() => window.lineClosed), true);
+      await page.getByText(/แตะ × เพื่อปิด/).waitFor();
+      page.once('dialog', dialog => dialog.dismiss());
+      await unlink.click();
+      await logout.click();
+      await checkSignedOut();
+      assert.equal((await LineConnection.findById(ids[0])).optedIn, true);
+      await signInStudent();
+      await page.locator('app-payment').waitFor();
+      await page.reload();
       await page.waitForURL('**' + reminderPath);
       await page.locator('.tuition-months button[aria-pressed="true"]').filter({ hasText: 'พ.ย.' }).waitFor();
       await page.locator('.tuition-months button[aria-pressed="false"]').filter({ hasText: 'ธ.ค.' }).waitFor();
@@ -643,6 +697,11 @@ test('LINE tuition HTTP flow, MongoDB transactions and reminder worker', {
       await managerPage.getByRole('button', { name: 'กระทบยอดค่าเรียน' }).click();
       await managerPage.getByText(webOnlyReference, { exact: false }).waitFor();
       await managerPage.getByText(unmatchedReference, { exact: false }).waitFor();
+      // A user returning from the LINE chat should see the latest server status without reloading.
+      await page.bringToFront();
+      await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+      await page.locator('tr').filter({ hasText: '1 ชม.' }).filter({ hasText: '11:00' })
+        .locator('.badge-paid').waitFor();
       await page.reload();
       await page.getByText('ชำระแล้ว', { exact: true }).last().waitFor();
       for (const [change, time, minutes, amount] of [
@@ -680,6 +739,16 @@ test('LINE tuition HTTP flow, MongoDB transactions and reminder worker', {
       await page.getByRole('button', { name: 'ชำระรายเดือนทั้งหมด' }).click();
       await page.getByAltText('PromptPay QR สำหรับยอดที่แสดง').waitFor();
       if (process.env.LINE_TEST_SCREENSHOT) await page.screenshot({ path: process.env.LINE_TEST_SCREENSHOT });
+      await page.goto(base + reminderPath);
+      await page.locator('.bills summary').click();
+      page.once('dialog', dialog => dialog.accept());
+      await unlink.click();
+      await checkSignedOut();
+      const disconnected = await LineConnection.findById(ids[0]);
+      assert.equal(disconnected.optedIn, false);
+      assert.equal(disconnected.student, undefined);
+      await page.reload();
+      await checkSignedOut();
       t.diagnostic('Chromium 390px: both KBank classes marked paid (600 total), Nov selected with Dec due, bank 502/503 hides copy, cancelled/zero transfers reopen, manager +150 review and desktop QR');
     } finally {
       await browser.close();

@@ -35,6 +35,7 @@ const PaymentSchema = new mongoose.Schema({
     required: true
   },
   tuitionQuote: { type: mongoose.Schema.Types.ObjectId, ref: 'TuitionQuote' },
+  lineSlipId: { type: String, select: false },
   method: {
     type: String,
     enum: ['transfer', 'promptpay', 'credit_card', 'gateway'],

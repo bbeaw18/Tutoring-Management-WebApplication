@@ -29,6 +29,9 @@
   <app-loading *ngIf="loading"></app-loading>
 
   <ng-container *ngIf="!loading">
+    <p *ngFor="let hold of lineHolds" class="deadline-banner" role="status">
+      {{ formatMonth(hold.month) }} • {{ holdLabels[hold.status] }} กรุณาอย่าโอนซ้ำ
+    </p>
     <p *ngIf="reviewMonths.length" class="deadline-banner" role="status">
       ผู้จัดการกำลังตรวจสอบยอดที่ชำระไว้เดิม
       <span *ngIf="!reviewMonths.includes(null)">
@@ -253,8 +256,9 @@
         <p>ถ้าโอนตามยอดเดิมแล้ว ให้กดแจ้งว่าโอนแล้วเพื่อให้ผู้จัดการตรวจสอบ</p>
       </div>
       <div *ngIf="quote?.qrDataURL && !quoteLoading" class="tuition-qr">
+        <strong>สแกนจ่ายด้วยพร้อมเพย์</strong>
         <img [src]="quote?.qrDataURL" width="220" height="220" alt="PromptPay QR สำหรับยอดที่แสดง">
-        <a [href]="quote?.qrDataURL" download="kms-promptpay.png">บันทึก QR</a>
+        <a [href]="quote?.qrDataURL" download="kms-promptpay.png"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg> บันทึก QR</a>
         <small>แตะค้างที่รูปเพื่อบันทึก หาก LINE ไม่เปิดไฟล์ดาวน์โหลด</small>
       </div>
       <button type="button" class="btn btn-secondary" *ngIf="quote?.canRefresh && !quoteLoading"
@@ -293,16 +297,15 @@
       <div class="bank-instructions" *ngIf="quote && !quote.stale && !quoteLoading && (bankInfo || quote.qrDataURL)">
         <div class="bank-instruction-item">
           <span class="bank-step-num">1</span>
-          เปิดแอปธนาคาร เลือก <strong>โอนเงิน</strong>
-          <span *ngIf="quote.qrDataURL"> หรือเลือกรูป QR ที่บันทึกไว้</span>
+          <span>เปิดแอปธนาคาร เลือก <strong>โอนเงิน</strong><span *ngIf="quote.qrDataURL"> หรือเลือกรูป QR ที่บันทึกไว้</span></span>
         </div>
         <div class="bank-instruction-item">
           <span class="bank-step-num">2</span>
-          ตรวจชื่อผู้รับและยอด <strong>฿{{ paymentAmount | number:'1.2-2' }}</strong> ก่อนโอน
+          <span>ตรวจชื่อผู้รับและยอด <strong>฿{{ paymentAmount | number:'1.2-2' }}</strong> ก่อนโอน</span>
         </div>
         <div class="bank-instruction-item">
           <span class="bank-step-num">3</span>
-          กลับมากดปุ่ม <strong>"แจ้งว่าโอนแล้ว"</strong> ด้านล่าง
+          <span>กลับมากดปุ่ม <strong>แจ้งว่าโอนแล้ว</strong> ด้านล่าง</span>
         </div>
       </div>
 
