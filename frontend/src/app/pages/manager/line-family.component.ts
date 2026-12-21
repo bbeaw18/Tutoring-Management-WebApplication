@@ -17,8 +17,8 @@ interface Review {
   template: `
     <ng-container *ngIf="enabled">
       <section *ngIf="mode === 'reviews'">
-        <header><strong>ตรวจสอบสลิป LINE ({{ checks.length }})</strong>
-          <button (click)="load()">อัปเดต</button>
+        <header><strong>{{ slipsEnabled ? 'ตรวจสอบสลิป LINE (' + checks.length + ')' : 'การเชื่อมต่อ LINE' }}</strong>
+          <button *ngIf="slipsEnabled" (click)="load()">อัปเดต</button>
           <button (click)="open(panel)">ตั้งค่า LINE ผู้จัดการ</button>
         </header>
         <p role="alert" *ngIf="error && !panel.open">{{ error }}</p>
@@ -91,6 +91,7 @@ export class LineFamilyComponent implements OnInit, OnDestroy {
   @Input() student = '';
   @Input() name = '';
   @Input() enabled = false;
+  slipsEnabled = false;
   @Output() reviewed = new EventEmitter<void>();
   invite?: Invitation;
   checks: Review[] = [];
@@ -103,6 +104,8 @@ export class LineFamilyComponent implements OnInit, OnDestroy {
       next: cfg => {
         if (!cfg.family) return;
         this.enabled = true;
+        this.slipsEnabled = !!cfg.slips;
+        if (!this.slipsEnabled) return;
         this.load();
         interval(30000).pipe(takeUntil(this.destroy$)).subscribe(() => { if (!document.hidden && !this.busy) this.load(); });
       }, error: () => {}

@@ -18,13 +18,24 @@ function pilotIds() {
 }
 
 const inPilot = student => pilotIds().includes(String(student));
+// Guardian invitations and balance viewing use the existing LINE channels, not the slip verifier.
+function liveFamilies() {
+  const env = process.env;
+  return env.NODE_ENV === 'production' && env.LINE_FAMILY_ENABLED !== 'false'
+    && !!env.LINE_LIFF_ID && !!env.LINE_LOGIN_CHANNEL_ID;
+}
+const familyEnabled = () => liveFamilies() || pilotIds().length > 0;
+const familyStudent = id => mongoose.isObjectIdOrHexString(id) && (liveFamilies() || inPilot(id));
+function tuitionLink() {
+  return process.env.LINE_TUITION_URL || 'https://liff.line.me/' + encodeURIComponent(process.env.LINE_LIFF_ID);
+}
 const fail = (message, status = 409) => { throw Object.assign(new Error(message), { httpStatus: status }); };
 const label = user => user.nickname || user.firstName;
 async function members(recipient, session = null) {
   const link = await LineConnection.findOne({ _id: recipient, friend: true }).session(session).lean();
   if (!link) return [];
   const ids = link.student ? [link.student] : await Family.distinct('_id', { guardian: recipient }).session(session);
-  return User.find({ _id: { $in: ids.filter(inPilot) }, role: 'student', isActive: true })
+  return User.find({ _id: { $in: ids.filter(familyStudent) }, role: 'student', isActive: true })
     .select('firstName nickname').session(session).lean();
 }
 
@@ -49,4 +60,5 @@ async function holds(student, session = null) {
   return [...checks.map(c => ({ month: c.month, status: c.result || 'checking', excess: c.students.length === 1 ? c.excess : undefined })),
     ...locks.filter(o => !checks.some(c => c.month === o.month)).map(o => ({ month: o.month, status: 'locked', until: o.until }))];
 }
-module.exports = { pilotIds, inPilot, fail, label, members, linked, serialize, holds };
+module.exports = { pilotIds, inPilot, liveFamilies, familyEnabled, familyStudent, tuitionLink,
+  fail, label, members, linked, serialize, holds };

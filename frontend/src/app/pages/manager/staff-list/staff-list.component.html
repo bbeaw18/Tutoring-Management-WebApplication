@@ -381,7 +381,8 @@
   <!-- ═══════════════════════════════════════════════════════════════════
        Detail Modal — แสดงข้อมูลทั้งหมดของผู้ใช้ (admin/manager เท่านั้น)
        ═══════════════════════════════════════════════════════════════════ -->
-  <div *ngIf="showDetailModal && selectedUser" class="sl-detail-overlay" (click)="closeDetail()">
+  <dialog #profileDialog *ngIf="showDetailModal && selectedUser" class="sl-detail-overlay"
+          aria-labelledby="staff-profile-name" (click)="closeDetail()" (cancel)="closeDetail()">
     <div class="sl-detail-modal" (click)="$event.stopPropagation()">
 
       <!-- Cover -->
@@ -399,7 +400,7 @@
           {{ getInitials(selectedUser) }}
         </div>
         <div class="sl-detail-headline">
-          <div class="sl-detail-name">{{ selectedUser | displayName:'full' }}</div>
+          <div id="staff-profile-name" class="sl-detail-name">{{ selectedUser | displayName:'full' }}</div>
           <div class="sl-detail-role-row">
             <span class="badge badge-primary">{{ getRoleLabel(selectedUser.role) }}</span>
             <span *ngIf="selectedUser.role === 'teacher'" class="badge"
@@ -561,7 +562,7 @@
 
       </div>
     </div>
-  </div>
+  </dialog>
 
   <!-- ── Toast ──────────────────────────────────────────────────────────── -->
   <div *ngIf="toastMessage" class="toast" [class.toast-success]="toastType === 'success'" [class.toast-error]="toastType === 'error'">

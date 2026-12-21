@@ -2,7 +2,7 @@
   <div class="bills">
     @if (error) { <p role="alert">{{ error }}</p> }
     @if (busy) { <p role="status">กำลังตรวจสอบบัญชี…</p> }
-    <app-family-bill *ngIf="family?.guardian && family as view" [view]="view" [token]="token" [month]="reminderMonth"></app-family-bill>
+    <app-family-bill *ngIf="family?.guardian && family as view" [view]="view" [token]="token" [month]="reminderMonth" [canPay]="slipsEnabled"></app-family-bill>
     @if (!family?.guardian && connection; as link) {
       <section>
         <details>
@@ -16,8 +16,8 @@
           <ng-container *ngTemplateOutlet="accountActions"></ng-container>
         </details>
       </section>
-      <app-family-bill *ngIf="familyEnabled && family as view" [view]="view" [token]="token" [month]="reminderMonth"></app-family-bill>
-      <app-payment *ngIf="!familyEnabled" [lineMode]="true" [reminderRound]="reminderRound" [reminderMonth]="reminderMonth"></app-payment>
+      <app-family-bill *ngIf="slipsEnabled && family as view" [view]="view" [token]="token" [month]="reminderMonth" [canPay]="slipsEnabled"></app-family-bill>
+      <app-payment *ngIf="!slipsEnabled" [lineMode]="true" [reminderRound]="reminderRound" [reminderMonth]="reminderMonth"></app-payment>
     }
   </div>
 } @else {

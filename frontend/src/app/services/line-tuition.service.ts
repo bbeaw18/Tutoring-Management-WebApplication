@@ -27,7 +27,7 @@ export class LineTuitionService {
   constructor(private http: HttpClient) {}
 
   config() {
-    return this.http.get<IApiResponse<{ liffId: string | null; family?: boolean }>>(`${this.url}/config`)
+    return this.http.get<IApiResponse<{ liffId: string | null; family?: boolean; slips?: boolean }>>(`${this.url}/config`)
       .pipe(map(response => response.data));
   }
 

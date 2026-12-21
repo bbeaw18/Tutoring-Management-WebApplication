@@ -393,6 +393,43 @@ test('LINE slip pilot with simulated LINE and EasySlip v2', {
   }
   const accept = (invite, idToken = guardian, status) => api('', { invite, action: 'accept', idToken, accessToken: idToken }, token, status);
   const ids = [String(student), String(sibling)];
+  await t.test('production guardian QR works without the slip pilot or EasySlip credentials', async () => {
+    const saved = { ...process.env };
+    try {
+      process.env.NODE_ENV = 'production';
+      delete process.env.LINE_SLIP_TEST_ENABLED;
+      delete process.env.LINE_SLIP_TEST_STUDENT_ID;
+      delete process.env.EASYSLIP_API_KEY;
+      delete process.env.LINE_TUITION_URL;
+      const config = await get('/api/line/config');
+      assert.equal(config.family, true);
+      assert.equal(config.slips, false);
+      await api('/invite', { student, issue: true }, token, 403);
+      await api('/invite', { student: new mongoose.Types.ObjectId(), issue: true }, staffJwt, 403);
+      const key = await issue(student);
+      assert.equal((await api('', { invite: key, idToken: guardian })).name, 'Test');
+      await accept(key);
+      await accept(key, guardian, 409);
+      const view = await api('', { idToken: guardian });
+      assert.equal(view.guardian, true);
+      assert.deepEqual(view.children.map(c => String(c.id)), [String(student)]);
+      assert.equal(view.order, null);
+      await api('', { action: 'pay', students: [String(student)], idToken: guardian,
+        month: '2027-03', amount: 100 }, token, 403);
+      const before = calls.length;
+      await send({ source: { type: 'user', userId: guardian } });
+      await runSlipChecks();
+      assert.equal(calls.length, before);
+      await api('/invite', { student, revoke: true });
+      assert.deepEqual((await api('', { idToken: guardian })).children, []);
+      process.env.LINE_FAMILY_ENABLED = 'false';
+      assert.equal((await get('/api/line/config')).family, false);
+      await api('/invite', { student, issue: true }, staffJwt, 403);
+    } finally {
+      delete process.env.LINE_FAMILY_ENABLED;
+      Object.assign(process.env, saved);
+    }
+  });
   await t.test('staff-only invites, expired and rotated URLs, student cannot act as guardian, one use only', async () => {
     await api('/invite', { student }, token, 403);
     const expired = await issue(student);

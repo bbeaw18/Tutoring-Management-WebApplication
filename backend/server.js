@@ -153,17 +153,23 @@ setInterval(() => {
   }
 }, 60 * 60 * 1000);
 
-if (process.env.LINE_SLIP_TEST_ENABLED === 'true' && ['test', 'staging'].includes(process.env.NODE_ENV)) {
+const { liveFamilies } = require('./services/linePilot');
+const { flushNotices } = require('./services/lineNotices');
+const testSlips = process.env.LINE_SLIP_TEST_ENABLED === 'true' && ['test', 'staging'].includes(process.env.NODE_ENV);
+if (testSlips || (liveFamilies() && process.env.LINE_MESSAGING_CHANNEL_ACCESS_TOKEN)) {
   let processing = false;
   const check = async () => {
     if (processing) return;
     processing = true;
-    try { await runSlipChecks(); }
+    try {
+      if (testSlips) await runSlipChecks();
+      else await flushNotices();
+    }
     catch (error) { console.error('[LINE] Slip check failed:', error.code || error.name); }
     finally { processing = false; }
   };
   mongoose.connection.once('open', check);
-  setInterval(check, 3000);
+  setInterval(check, testSlips ? 3000 : 60000);
 }
 
 if (process.env.LINE_REMINDERS_ENABLED === 'true') {

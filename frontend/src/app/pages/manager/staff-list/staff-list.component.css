@@ -1192,13 +1192,19 @@ tbody tr:hover { background: rgba(30, 63, 128, 0.03); }
 /* ═══════════════════════════════════════════════════════════════
    Detail Modal — แสดงข้อมูลทั้งหมดของผู้ใช้
    ═══════════════════════════════════════════════════════════════ */
-.sl-detail-overlay {
+.sl-detail-overlay[open] {
   position: fixed; inset: 0;
+  width: 100%; height: 100%;
+  max-width: none; max-height: none;
+  margin: 0; border: 0; color: inherit;
+  overflow: hidden;
+  background: transparent;
+  display: flex; align-items: center; justify-content: center;
+  padding: clamp(12px, 3vmin, 20px);
+}
+.sl-detail-overlay::backdrop {
   background: rgba(15, 23, 42, 0.55);
   backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
-  z-index: 1300;
-  display: flex; align-items: center; justify-content: center;
-  padding: 20px;
   animation: sl-fade 200ms ease;
 }
 @keyframes sl-fade { from { opacity: 0; } to { opacity: 1; } }
@@ -1208,7 +1214,7 @@ tbody tr:hover { background: rgba(30, 63, 128, 0.03); }
   border-radius: 24px;
   width: 100%;
   max-width: 760px;
-  max-height: 92vh;
+  max-height: min(92vh, 100%);
   display: flex; flex-direction: column;
   overflow: hidden;
   box-shadow: 0 40px 90px rgba(15, 23, 42, 0.3), 0 0 0 1px rgba(30, 63, 128, 0.06);
@@ -1227,7 +1233,7 @@ tbody tr:hover { background: rgba(30, 63, 128, 0.03); }
 .sl-detail-close {
   position: absolute;
   top: 14px; right: 14px;
-  width: 36px; height: 36px;
+  width: 44px; height: 44px;
   border: none;
   border-radius: 10px;
   background: rgba(255, 255, 255, 0.92);
@@ -1283,6 +1289,7 @@ tbody tr:hover { background: rgba(30, 63, 128, 0.03); }
 .sl-detail-body {
   padding: 8px 28px 24px;
   overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .sl-section {
@@ -1360,7 +1367,7 @@ tbody tr:hover { background: rgba(30, 63, 128, 0.03); }
 }
 
 @media (max-width: 640px) {
-  .sl-detail-modal { border-radius: 18px; max-height: 96vh; }
+  .sl-detail-modal { border-radius: 18px; max-height: 100%; }
   .sl-detail-cover { height: 80px; }
   .sl-detail-hero { padding: 0 18px 14px; gap: 12px; }
   .sl-detail-avatar { width: 64px; height: 64px; font-size: 1.4rem; }
@@ -1396,6 +1403,7 @@ tbody tr:hover { background: rgba(30, 63, 128, 0.03); }
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .sl-detail-modal, .sl-detail-overlay::backdrop { animation: none; }
   .sl-card,
   .sl-card-clickable,
   .sl-tag { transition: none !important; }

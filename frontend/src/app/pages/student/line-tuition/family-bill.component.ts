@@ -57,7 +57,8 @@ export interface FamilyView {
           <select [(ngModel)]="month"><option *ngFor="let m of months" [value]="m">{{ period(m) }}</option></select>
         </label>
         <p *ngIf="!months.length">ไม่มียอดค้างชำระ</p>
-        <p *ngIf="view.children.length > 1 && payable.length">ต้องการชำระค่าเรียนให้ใครคะ</p>
+        <p *ngIf="canPay && view.children.length > 1 && payable.length">ต้องการชำระค่าเรียนให้ใครคะ</p>
+        <p *ngIf="!canPay && payable.length">ชำระและแจ้งโอนผ่านเมนูค่าเรียนในบัญชีนักเรียน KMS</p>
         <article *ngFor="let child of view.children">
           <h3>{{ child.name }}</h3>
           <ng-container *ngIf="bill(child) as b; else clear">
@@ -66,12 +67,13 @@ export interface FamilyView {
               <p *ngFor="let item of b.items">{{ item.date | date:'dd/MM':'+0700' }} {{ item.name }} • ฿{{ item.amount | number }}</p>
             </details>
             <p role="status" *ngIf="b.status">{{ status[b.status] }} กรุณาอย่าโอนซ้ำ</p>
-            <button *ngIf="b.amount && !b.status" (click)="pay([child])" [disabled]="busy">ชำระค่าเรียน ฿{{ b.amount | number }}</button>
+            <strong *ngIf="!canPay && b.amount && !b.status">ยอดค้าง ฿{{ b.amount | number }}</strong>
+            <button *ngIf="canPay && b.amount && !b.status" (click)="pay([child])" [disabled]="busy">ชำระค่าเรียน ฿{{ b.amount | number }}</button>
             <ng-container *ngIf="!b.amount && !b.status"><ng-container *ngTemplateOutlet="clear"></ng-container></ng-container>
           </ng-container>
           <ng-template #clear><p>ไม่มียอดค้างชำระ{{ month ? ' เดือน ' + period(month) : '' }}</p></ng-template>
         </article>
-        <button class="all" *ngIf="payable.length > 1" [disabled]="busy" (click)="pay(payable)">ชำระรวม {{ payable.length }} คน • ฿{{ sum(payable) | number }}</button>
+        <button class="all" *ngIf="canPay && payable.length > 1" [disabled]="busy" (click)="pay(payable)">ชำระรวม {{ payable.length }} คน • ฿{{ sum(payable) | number }}</button>
       </ng-template>
     </section>`,
   styleUrls: ['./qr-sheet.css'],
@@ -94,6 +96,7 @@ export interface FamilyView {
 })
 export class FamilyBillComponent implements OnInit, OnDestroy {
   @Input() view!: FamilyView;
+  @Input() canPay = false;
   @Input() token = '';
   @Input() month = '';
   readonly status: Record<string,string> = { locked: 'มีผู้กำลังชำระเงิน', pending: 'รอ Manager ยืนยัน',

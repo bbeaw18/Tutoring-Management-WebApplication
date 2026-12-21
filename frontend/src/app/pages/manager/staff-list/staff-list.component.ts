@@ -54,6 +54,9 @@ export class StaffListComponent implements OnInit, OnDestroy, AfterViewInit {
   // Detail Modal — แสดงข้อมูลทั้งหมดของผู้ใช้คนนั้น
   showDetailModal = false;
   selectedUser: IUser | null = null;
+  @ViewChild('profileDialog') set profileDialog(dialog: ElementRef<HTMLDialogElement> | undefined) {
+    dialog?.nativeElement.showModal();
+  }
   private destroy$ = new Subject<void>();
   private userSub!: Subscription;
 
@@ -335,8 +338,8 @@ export class StaffListComponent implements OnInit, OnDestroy, AfterViewInit {
     this.showDetailModal = true;
     this.editingNickname = false;
     // load fresh data from server
-    this.userService.getUserById(user.id || (user as any)._id).subscribe({
-      next: (full) => { this.selectedUser = full; },
+    this.userService.getUserById(user.id || (user as any)._id).pipe(takeUntil(this.destroy$)).subscribe({
+      next: (full) => { if (this.selectedUser === user) this.selectedUser = full; },
       error: () => {/* keep cached */}
     });
   }

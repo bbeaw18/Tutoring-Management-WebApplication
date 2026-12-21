@@ -40,6 +40,7 @@ export class LineTuitionComponent implements OnInit, OnDestroy {
   reminderMonth = '';
   ready = false;
   familyEnabled = false;
+  slipsEnabled = false;
   family?: FamilyView;
   invite = '';
   preview?: { name: string; manager: boolean; accepted?: boolean };
@@ -54,8 +55,9 @@ export class LineTuitionComponent implements OnInit, OnDestroy {
 
   ngOnInit(): void {
     this.line.config().pipe(takeUntil(this.destroy$)).subscribe({
-      next: async ({ liffId, family }) => {
+      next: async ({ liffId, family, slips }) => {
         this.familyEnabled = !!family;
+        this.slipsEnabled = !!slips;
         if (!liffId) {
           this.error = 'ระบบยังไม่ได้ตั้งค่าการเปิดบิลผ่าน LINE';
           return;

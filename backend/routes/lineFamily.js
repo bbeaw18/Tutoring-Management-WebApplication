@@ -7,25 +7,26 @@ const LineConnection = require('../models/LineConnection');
 const User = require('../models/User');
 const { sendResponse } = require('../utils/helpers');
 const { verifyIdentity, verifyFriendship, observeFriendship } = require('../services/lineService');
-const { inPilot, pilotIds, fail, label } = require('../services/linePilot');
+const { familyEnabled, familyStudent, tuitionLink, pilotIds, fail, label } = require('../services/linePilot');
 const { checkout, displayOrder, overview } = require('../services/lineBillService');
 const { decide } = require('../services/lineSettlement');
 
 const hash = key => createHash('sha256').update(key).digest('hex');
 const success = (res, data) => sendResponse(res, 200, true, data, 'สำเร็จ');
 const activeStaff = async req => {
-  if (!pilotIds().length || !await User.exists({ _id: req.user.id, role: { $in: ['admin','manager'] }, isActive: true })) {
+  if (!familyEnabled() || !await User.exists({ _id: req.user.id, role: { $in: ['admin','manager'] }, isActive: true })) {
     fail('ไม่มีสิทธิ์ใช้งาน', 403);
   }
 };
 
 module.exports = (router, staff, handle) => {
   router.post('/family/invite', staff, handle(async (req, res) => {
+    res.set('Cache-Control', 'no-store');
     await activeStaff(req);
     const id = req.body.student || req.user.id;
     const manager = id === req.user.id;
-    if (!manager && (!inPilot(id) || !await User.exists({ _id: id, role: 'student', isActive: true }))) {
-      fail('นักเรียนอยู่นอกระบบทดสอบ', 403);
+    if (!manager && (!familyStudent(id) || !await User.exists({ _id: id, role: 'student', isActive: true }))) {
+      fail('ไม่พบนักเรียนที่เปิดใช้งานหรือไม่มีสิทธิ์เชื่อมต่อ', 403);
     }
     const family = await Family.findById(id);
     const current = manager ? await LineConnection.findOne({ manager: id }) : family?.guardian;
@@ -61,14 +62,14 @@ module.exports = (router, staff, handle) => {
     await Family.updateOne({ _id: id, guardian: { $exists: false } }, {
       $set: { invite: hash(key), expires }, $push: { audit: { staff: req.user.id, action: manager ? 'staff' : 'issue' } }
     }, { upsert: true });
-    const url = new URL(process.env.LINE_TUITION_URL);
+    const url = new URL(tuitionLink());
     url.searchParams.set('guardianInvite', key);
     success(res, { image: await QRCode.toDataURL(url.href, { width: 400 }), expires });
   }));
 
   router.post('/family', handle(async (req, res) => {
     res.set('Cache-Control', 'no-store');
-    if (!pilotIds().length) fail('ยังไม่เปิดระบบทดสอบ', 404);
+    if (!familyEnabled()) fail('ยังไม่เปิดการเชื่อมต่อ LINE ผู้ปกครอง', 404);
     const { idToken, accessToken, invite, action, month, students, amount, orderId } = req.body;
     const recipient = await verifyIdentity(idToken);
     if (!recipient) fail('กรุณาเข้าสู่ระบบ LINE ใหม่', 403);
@@ -78,7 +79,7 @@ module.exports = (router, staff, handle) => {
       const family = await Family.findOne(filter);
       const user = family && await User.findOne({ _id: family._id, isActive: true });
       const manager = family?.audit.at(-1)?.action === 'staff';
-      if (!user || (manager ? !['admin','manager'].includes(user.role) : user.role !== 'student' || !inPilot(user._id))) {
+      if (!user || (manager ? !['admin','manager'].includes(user.role) : user.role !== 'student' || !familyStudent(user._id))) {
         fail('QR หมดอายุหรือถูกใช้แล้ว กรุณาขอ QR ใหม่');
       }
       if (action !== 'accept') return success(res, { name: label(user), manager });
@@ -98,6 +99,8 @@ module.exports = (router, staff, handle) => {
       });
       return success(res, { accepted: true, manager });
     }
+    const slips = pilotIds().length > 0;
+    if (!slips && (action === 'pay' || action === 'cancel')) fail('ยังไม่เปิดชำระผ่านสลิปใน LINE', 403);
     if (action === 'pay') {
       const order = await checkout(recipient, month, students, amount);
       if (!order) fail('สถานะบิลเปลี่ยน กรุณาตรวจสอบอีกครั้ง');
@@ -108,10 +111,12 @@ module.exports = (router, staff, handle) => {
       await Order.updateOne({ _id: orderId, recipient, until: { $gt: new Date() } },
         { $set: { until: new Date(), cancelledAt: new Date() } });
     }
-    const children = await overview(recipient, month);
     const link = await LineConnection.findById(recipient);
-    const active = await Order.findOne({ recipient, until: { $gt: new Date() } });
-    success(res, { children, guardian: !!link?.guardianships, order: await displayOrder(active) });
+    const guardian = !!link?.guardianships;
+    if (guardian && !link.friend) fail('กรุณาเพิ่มเพื่อนหรือปลดบล็อก LINE ของสถาบันก่อนดูยอดค่าเรียน', 403);
+    const children = guardian || slips ? await overview(recipient, month) : [];
+    const active = slips && await Order.findOne({ recipient, until: { $gt: new Date() } });
+    success(res, { children, guardian, order: await displayOrder(active) });
   }));
 
   router.get('/family/checks/:id/image', staff, handle(async (req, res) => {
@@ -134,6 +139,7 @@ module.exports = (router, staff, handle) => {
   }));
   router.post('/family/checks/:id', staff, handle(async (req, res) => {
     await activeStaff(req);
+    if (!pilotIds().length) fail('ยังไม่เปิดตรวจสลิป', 403);
     await decide(req.params.id, req.user.id, req.body.action, req.body.note);
     success(res, null);
   }));

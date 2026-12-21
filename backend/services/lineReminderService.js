@@ -5,7 +5,7 @@ const User = require('../models/User');
 const { LineReminderRun, LineReminderDelivery } = require('../models/LineReminder');
 const { getOverdueTuition, thaiMonth } = require('./tuitionService');
 const { pilotStudent, reminderMessages } = require('./lineBillService');
-const { inPilot } = require('./linePilot');
+const { inPilot, familyEnabled, tuitionLink } = require('./linePilot');
 const { guardianReminders } = require('./lineNotices');
 
 const leaseMs = 2 * 60_000;
@@ -71,11 +71,12 @@ async function runLineReminders(now = new Date()) {
   if (process.env.LINE_REMINDERS_ENABLED !== 'true' || !reminderWindow(now)) return;
   const pilot = process.env.LINE_SLIP_TEST_ENABLED === 'true';
   if (pilot && !pilotStudent()) return;
-  if (!process.env.LINE_MESSAGING_CHANNEL_ACCESS_TOKEN || !process.env.LINE_TUITION_URL?.startsWith('https://')) {
+  if (!process.env.LINE_MESSAGING_CHANNEL_ACCESS_TOKEN || (!process.env.LINE_TUITION_URL && !process.env.LINE_LIFF_ID)
+      || !tuitionLink().startsWith('https://')) {
     throw new Error('LINE reminder configuration is incomplete');
   }
   const round = thaiMonth(now);
-  const tuitionUrl = new URL(process.env.LINE_TUITION_URL);
+  const tuitionUrl = new URL(tuitionLink());
   tuitionUrl.searchParams.set('tuitionRound', round);
   const owner = randomUUID();
   try {
@@ -89,7 +90,7 @@ async function runLineReminders(now = new Date()) {
   }
   const lease = { _id: round, owner };
   try {
-    if (pilot) await guardianReminders(round);
+    if (familyEnabled()) await guardianReminders(round);
     const [linked, retrying] = await Promise.all([
       LineConnection.distinct('student', eligible),
       LineReminderDelivery.distinct('student', { round, status: 'retry' })

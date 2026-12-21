@@ -6,7 +6,7 @@ const { roleCheck } = require('../middleware/roleCheck');
 const { sendResponse } = require('../utils/helpers');
 const { verifyIdentity, verifyFriendship, validSignature, observeFriendship, lineUserId } = require('../services/lineService');
 const { previewReminders } = require('../services/lineReminderService');
-const { pilotIds } = require('../services/linePilot');
+const { pilotIds, familyEnabled } = require('../services/linePilot');
 const { enqueueSlip } = require('../services/lineSlipService');
 
 const router = express.Router();
@@ -39,7 +39,7 @@ function connectionStatus(link, userId) {
 require('./lineFamily')(router, staff, handle);
 
 router.get('/config', (req, res) => sendResponse(res, 200, true, {
-  liffId: process.env.LINE_LIFF_ID || null, family: pilotIds().length > 0
+  liffId: process.env.LINE_LIFF_ID || null, family: familyEnabled(), slips: pilotIds().length > 0
 }, 'LINE configuration'));
 
 router.post('/connection/status', student, handle(async (req, res) => {

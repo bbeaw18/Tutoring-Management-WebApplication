@@ -5,7 +5,7 @@ const { Family, Notice } = require('../models/LineFamily');
 const Connection = require('../models/LineConnection');
 const User = require('../models/User');
 const Payment = require('../models/Payment');
-const { pilotIds, linked, members, label } = require('./linePilot');
+const { pilotIds, liveFamilies, tuitionLink, linked, members, label } = require('./linePilot');
 const { getTuition, getOverdueTuition, thaiMonth, total } = require('./tuitionService');
 
 async function queue(key, recipient, data, session = null) {
@@ -37,7 +37,8 @@ async function notifyStaff(job, message, session) {
   }
 }
 async function guardianReminders(round) {
-  const guardians = await Family.distinct('guardian', { _id: { $in: pilotIds() }, guardian: { $exists: true } });
+  const scope = liveFamilies() ? {} : { _id: { $in: pilotIds() } };
+  const guardians = await Family.distinct('guardian', { ...scope, guardian: { $exists: true } });
   for (const recipient of guardians) {
     const children = await members(recipient);
     if (children.length) await queue('reminder:' + round, recipient, { reminder: round });
@@ -53,10 +54,10 @@ async function reminderData(recipient, round) {
   }
   const month = Object.keys(byMonth).sort().at(-1);
   if (!month) return null;
-  const url = new URL(process.env.LINE_TUITION_URL);
+  const url = new URL(tuitionLink());
   url.searchParams.set('tuitionRound', round);
   url.searchParams.set('tuitionMonth', month);
-  return { bill: billMessage({ month, items: byMonth[month], uri: url.href }) };
+  return { bill: billMessage({ month, items: byMonth[month], uri: url.href, viewOnly: !pilotIds().length }) };
 }
 
 async function send(recipient, retryKey, text, url, bill) {
@@ -73,7 +74,10 @@ async function send(recipient, retryKey, text, url, bill) {
 
 // Observe ordinary web payments as well as the LINE flow. Stable keys survive worker restarts.
 async function webPayments() {
-  const ids = pilotIds();
+  const ids = liveFamilies()
+    ? await Family.distinct('_id', { guardian: { $exists: true } })
+    : pilotIds();
+  if (!ids.length) return;
   const cursor = await Notice.findOneAndUpdate({ _id: 'web-start' },
     { $setOnInsert: { sent: true, createdAt: new Date() } }, { upsert: true, new: true });
   const started = Date.now();

@@ -9,7 +9,7 @@ const row = (left, right) => ({
 });
 
 // Keep names and amounts out of notification previews.
-function billMessage({ month, uri, items, trial = false, slip = true }) {
+function billMessage({ month, uri, items, trial = false, slip = true, viewOnly = false }) {
   const period = monthLabel.format(new Date(month + '-01T00:00:00+07:00'));
   const due = new Date(month + '-01T00:00:00Z');
   due.setUTCMonth(due.getUTCMonth() + 1, 5);
@@ -18,6 +18,7 @@ function billMessage({ month, uri, items, trial = false, slip = true }) {
     ? [row('นักเรียน', items.length + ' คน')]
     : items.map(item => row(item.name, '฿' + currency.format(item.amount)));
   const note = trial ? 'ทดสอบโอนเงินจริงเข้าบัญชีผู้พัฒนา กรุณาตรวจชื่อผู้รับก่อนโอน'
+    : viewOnly ? 'ชำระและแจ้งโอนผ่านบัญชีนักเรียน KMS'
     : items.length > 1 ? 'เลือกชำระรายคนหรือชำระรวมได้ในหน้าถัดไป'
     : slip ? 'หลังโอน ส่งรูปสลิปกลับในแชทนี้' : 'หลังโอน กดแจ้งว่าโอนแล้วใน KMS';
   return {
@@ -46,7 +47,7 @@ function billMessage({ month, uri, items, trial = false, slip = true }) {
       footer: {
         type: 'box', layout: 'vertical', paddingAll: '18px',
         contents: [{ type: 'button', style: 'primary', color: '#1E3F80',
-          action: { type: 'uri', label: 'ชำระเงิน', uri } }]
+          action: { type: 'uri', label: viewOnly ? 'ดูยอดค่าเรียน' : 'ชำระเงิน', uri } }]
       }
     }
   };
